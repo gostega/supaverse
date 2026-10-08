@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/exposure_unit_usage.schema.json",
+  "title": "Exposure unit feature usage",
+  "description": "Which customers use which services. This is the register that limits the accuracy of the whole tool, and it is populated by a SEPARATE discovery process. The blast radius engine only ever reads this table and has no knowledge of where rows came from. Discovery writes; the engine reads; the table shape is the entire interface between them.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["exposure_unit_id", "service_id", "source", "confidence"],
+    "properties": {
+      "exposure_unit_id": {
+        "type": "string",
+        "description": "Identifier of the entity that suffers when the service fails: merchant, tenant, seller, account, downstream team. Must join to exposure_unit_volume."
+      },
+      "service_id": { "type": "string" },
+      "confidence": { "$ref": "common.schema.json#/$defs/confidence" },
+      "source": { "$ref": "common.schema.json#/$defs/source" },
+      "last_verified_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+      "impact_factor": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "Optional per-customer override. A customer with a documented fallback path is less exposed than one without, independently of the service graph. Omit unless there is real evidence."
+      },
+      "notes": { "type": "string" }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/stated_service_tiers.schema.json",
+  "title": "Stated service tiers (optional, for the diff only)",
+  "description": "Where the organisation's severity framework names a SERVICE directly and gives it a tier, record it here so the derived-vs-stated diff can be produced. This is never an input to derivation or to exposure; it is the thing derivation is compared against. Omit services the framework does not mention - absence is meaningful and is reported as 'unlisted'.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["service_id", "stated_tier"],
+    "properties": {
+      "service_id": { "type": "string" },
+      "stated_tier": { "type": "integer", "minimum": 1 },
+      "framework_reference": { "type": "string" },
+      "source": { "$ref": "common.schema.json#/$defs/source" }
+    }
+  }
+}
