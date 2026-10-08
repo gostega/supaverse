@@ -1,0 +1,120 @@
+package spec
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestExampleWorldLoads(t *testing.T) {
+	w, err := Load("worlds/toy-gateway.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Parties[0].Dependencies[0].From != "gateway/api-edge" {
+		t.Errorf("references not qualified: %q", w.Parties[0].Dependencies[0].From)
+	}
+	if w.Parties[0].Dependencies[1].Loss != 1 {
+		t.Errorf("loss default not applied: %v", w.Parties[0].Dependencies[1].Loss)
+	}
+	if w.Incidents[0].Fault.Target != "gateway/auth" {
+		t.Errorf("fault target not qualified: %q", w.Incidents[0].Fault.Target)
+	}
+	if w.Parties[0].Products[0].Metric != w.Metric {
+		t.Errorf("product metric default not applied")
+	}
+}
+
+func TestUnknownFieldIsAnError(t *testing.T) {
+	_, err := Parse([]byte("version: 1\nnmae: x\n"))
+	if err == nil || !strings.Contains(err.Error(), "nmae") {
+		t.Fatalf("want unknown-field error, got %v", err)
+	}
+}
+
+func TestValidateReportsEveryProblem(t *testing.T) {
+	src := `
+version: 1
+name: broken
+seed: 1
+horizon: { start: 2026-01-01T00:00:00Z, hours: 24 }
+metric: m
+observer: nobody
+curves:
+  c: { hourly: [1, 2], weekly: [1] }
+personas:
+  p: { hourly_value: {median: 1}, ticket: {median: 1}, curve: nope }
+parties:
+  - id: g
+    kind: gateway
+    systems: [{ id: a }, { id: a }]
+    dependencies: [{ from: a, on: b }, { from: a, on: a, kind: weird }]
+    products: [{ id: x, entry: zzz }]
+populations:
+  - id: pop
+    kind: merchant
+    count: 0
+    customer_of: g
+    products: [{ id: y }]
+    personas: [{ persona: p, weight: 1 }]
+incidents:
+  - id: i
+    fault: { kind: starve, target: g/a }
+    window: { start: 2026-01-02T00:00:00Z, end: 2026-01-01T00:00:00Z }
+`
+	_, err := Parse([]byte(src))
+	if err == nil {
+		t.Fatal("want errors")
+	}
+	for _, want := range []string{
+		"observer: \"nobody\"", "duplicate id", "no such system", "on itself", "kind \"weird\"",
+		"entry \"g/zzz\"", "count must be positive", "not sold by", "curve \"nope\"",
+		"hourly needs 24", "weekly needs 7", "starve needs `by`", "end must be after start",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in:\n%v", want, err)
+		}
+	}
+}
+
+func TestNothingReal(t *testing.T) {
+	base := `
+version: 1
+name: w
+seed: 1
+horizon: { start: 2026-01-01T00:00:00Z, hours: 1 }
+metric: m
+observer: g
+parties:
+  - id: g
+    kind: gateway
+    name: %s
+    systems: [{ id: a }]
+`
+	for _, bad := range []string{
+		"see https://example.test/x", "api.somebank.com", "10.0.0.1", "card 4111111111111111",
+	} {
+		_, err := Parse([]byte(strings.Replace(base, "%s", bad, 1)))
+		if err == nil || !strings.Contains(err.Error(), "nothing real") {
+			t.Errorf("%q: want nothing-real error, got %v", bad, err)
+		}
+	}
+	if _, err := Parse([]byte(strings.Replace(base, "%s", "Toy Gateway v2.1", 1))); err != nil {
+		t.Errorf("innocent name rejected: %v", err)
+	}
+}
+
+func TestLocalTimestampsRejected(t *testing.T) {
+	src := `
+version: 1
+name: w
+seed: 1
+horizon: { start: 2026-01-01T00:00:00+10:00, hours: 1 }
+metric: m
+observer: g
+parties: [{ id: g, kind: gateway }]
+`
+	_, err := Parse([]byte(src))
+	if err == nil || !strings.Contains(err.Error(), "must be UTC") {
+		t.Fatalf("want UTC error, got %v", err)
+	}
+}
