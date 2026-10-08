@@ -45,7 +45,9 @@ not exist; ADR 0006 records how it should be built.
   committed bundle are the proof; a change to generation bumps
   `internal/version` and regenerates `bundles/`.
 - **Truth comes from the world's mechanics**, never from the estimator's
-  formula (ADR 0003). `registers/` is the answer key and still yields a wrong
+  formula (ADR 0003). The bundle hands that truth to the consumer's harness
+  as `incidents.json`; the tolerance it is scored against is declared in the
+  world spec before any run. `registers/` is the answer key and still yields a wrong
   estimate where the estimator's model is weaker than the world's; that gap
   is the product.
 - **Actors are data, not goroutines.** A scheduler pops due actors; a bounded
@@ -70,7 +72,7 @@ truth/       the record and summary formats
 export/      registers in blast-radius's shape, degradations, schema validation, bundle writer
 cmd/supaverse/   check | bundle
 bundles/     committed fixture bundle(s); tests regenerate and compare bytes
-scripts/     backtest.sh, compare.py (consumer check; the real harness is blast-radius's)
+scripts/     backtest.sh: blast-radius's harness over a bundle, both sides
 docs/        bundle.md, prior-art.md, adr/
 ```
 
@@ -80,7 +82,7 @@ docs/        bundle.md, prior-art.md, adr/
 make test                  # go vet, go test ./... (includes the committed-bundle byte check)
 make check                 # supaverse check on every example world
 make bundles               # regenerate bundles/ after a deliberate generation change + version bump
-make backtest              # blast-radius over bundles/toy-gateway, estimate vs truth (needs ../blast-radius)
+make backtest              # blast-radius's harness over bundles/toy-gateway, both sides (needs ../blast-radius at the PIN commit)
 go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/w --seed 42
 ```
 
