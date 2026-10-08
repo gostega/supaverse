@@ -216,9 +216,10 @@ emu/ parties/ faults/   not yet: levels 1+ (ADR 0006 records the architecture)
    (ADR 0005); the emulator does not.
 3. Truth logging, faults, bundle export. **Done at level 0**: four faults,
    log and summaries, a bundle that validates against blast-radius's schemas.
-4. A blast-radius backtest run against that bundle, with its score. **Run**
-   (`make backtest`); the score lives in blast-radius's harness once that
-   exists. First results below.
+4. A blast-radius backtest run against that bundle, with its score. **Done.**
+   The bundle carries the harness's inputs (`incidents.json`,
+   `backtest_tolerance.json`) on both sides, and `make backtest` runs
+   blast-radius's own harness over each. Results below.
 
 Levels 2–4, personas with balances, banks and the scheme all come after the
 loop world → bundle → backtest → score works end to end.
@@ -249,6 +250,26 @@ Estimate over the perfect registers against truth, by incident:
 - Ranking of the worst-hit parties is right in every case where the edge
   exists (top-3 overlap 3/3), which is the other half of the declared bar.
 
+**Against the declared tolerance** (3× on totals, top-3 ranking, no missed
+party, four mechanisms; `spec/worlds/toy-gateway.yaml`), blast-radius's own
+harness (`core/backtest.py` at 9c19140) says:
+
+| Side | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary |
+| --- | --- | --- | --- | --- |
+| registers (answer key) | fail, 3.06× | pass, 1.95× | pass, 1.00× | fail, 75.9×, ranking wrong |
+| observed (degraded) | fail, 6.08× | pass, 1.97× | fail, ranking wrong | fail, predicted 0, 47 parties missed |
+
+Two things the harness shows that the earlier comparison did not:
+
+- On the degraded side the ledger incident's *total* is fine (1.30×) but its
+  *ranking* is wrong, and the only degradation that touches it is the
+  shifted window. Ten hours of timezone mistake moves the window from the
+  evening peak to midday, where a different merchant is third. The ranking
+  rule catches what the ratio rule forgives.
+- The harness's "no unit with actual loss may be missed" rule turns the
+  dropped scheme edge from a bad ratio into a list of 47 named merchants,
+  which is the shape a reader can act on.
+
 ## Open questions, as decided at the kickoff
 
 - Spec format: YAML, strict typed decoding, validator; JSON Schema export
@@ -262,16 +283,6 @@ Estimate over the perfect registers against truth, by incident:
 - Generator language: Go, same module as the emulator. **ADR 0002.**
 
 Still open:
-
-- **Feed blast-radius's harness directly.** blast-radius gained
-  `core/backtest.py` one commit past the pinned schemas (`9c19140`): it reads
-  an `incidents.json` beside the registers (`impaired_service`,
-  `window_start`, `window_end`, `mechanism`, `actual.units` with lost volume
-  per exposure unit) plus a `backtest_tolerance.json`, and is the only
-  writer of `backtest_result.json`. supaverse has every one of those values
-  (`Incident.Service`, the window, `lost_value` per party) in its own shape.
-  Next step: emit `observed/incidents.json` in that shape, bump the pin and
-  retire `scripts/compare.py`, which re-implements a looser score.
 
 - Concurrent incidents: the generator does not yet attribute a loss between
   two overlapping windows; the spec forbids overlap until it does.

@@ -8,15 +8,25 @@ bundles. A bundle is a directory:
 <bundle>/
   world.yaml       supaverse version, seed, observer, depth, fidelity map, time mode,
                    and the full normalised spec
-  registers/       blast-radius-shaped registers for the chosen observer and depth
+  registers/       blast-radius-shaped registers for the chosen observer and depth,
+                   plus the harness inputs beside them: incidents.json (true windows,
+                   the truth as `actual`) and backtest_tolerance.json
   observed/        the same registers, deliberately degraded, with every
-                   degradation recorded in observed/degradations.json, and
-                   observed/incidents/ with the incident records as the
-                   organisation would have them (a shifted window, say)
+                   degradation recorded in observed/degradations.json; the same
+                   harness inputs with the windows as the organisation recorded
+                   them; and observed/incidents/ with the per-incident records
+                   as the organisation would have them
   incidents/       one file per incident: what was injected, UTC window, the
                    register id of the service to query, the impairment reached
   truth/           log.jsonl and one <incident>.summary.json per incident
 ```
+
+A consumer's harness runs over one side: `python -m core.backtest_cli
+<bundle>/observed --dry-run` in blast-radius scores the degraded registers
+against the truth; the same over `registers/` scores the answer key. `make
+backtest` runs both. `--dry-run` keeps the harness from writing its
+`backtest_result.json` into the bundle: that file belongs to the consumer,
+and a bundle is immutable.
 
 ## Rules
 
@@ -45,6 +55,19 @@ bundles. A bundle is a directory:
   incident window (`shift_incident`). Each is named and parameterised in the
   spec, and `degradations.json` records exactly what each one changed, so a
   score can be plotted against it.
+- **`incidents.json` is the harness's shape** (blast-radius
+  `incidents.schema.json`): `impaired_service` is the register id of the
+  fault's target, or of the boundary node it is reached through; `mechanism`
+  is the spec's, else derived (a starve is `shared_infrastructure`, a fault
+  beyond the boundary is `boundary`, a fault that reaches an entry system
+  only partly is `partial`, a total failure of an entry system is
+  `single_hop`, any other total failure is `total`); `actual.units` lists
+  every party within the observer's depth with its lost value in the world's
+  metric, zero included. A fault the observer's registers cannot name has no
+  row; its truth is still in `truth/`.
+- **`backtest_tolerance.json` is the world's declaration**, written from the
+  spec's `backtest` block, so it exists before any run. The toy world
+  declares a bar it does not yet meet; that is the point.
 - **Register ids** are the observer's own system ids, bare; a system beyond
   the observer's boundary is `<party>.<system>`, exported as an external
   boundary node with no outgoing edges.

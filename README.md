@@ -20,7 +20,7 @@ make test
 go run ./cmd/supaverse check  spec/worlds/toy-gateway.yaml
 go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/toy --seed 42
 ls /tmp/toy            # world.yaml registers/ observed/ incidents/ truth/
-make backtest          # with ../blast-radius checked out: estimate vs truth per incident
+make backtest          # with ../blast-radius checked out: its harness over the bundle, both sides
 ```
 
 ## What exists
@@ -34,13 +34,15 @@ make backtest          # with ../blast-radius checked out: estimate vs truth per
   retries and failover, hourly volume per party, and the truth per incident.
 - `truth/` — the JSONL record and the per-incident summary.
 - `export/` — registers in blast-radius's shape, validated against its
-  vendored schemas; a degraded `observed/` copy with every degradation
-  recorded; incidents; truth. Byte-stable by construction.
+  vendored schemas; the harness inputs beside them (`incidents.json` with the
+  truth as `actual`, the tolerance the world declared); a degraded
+  `observed/` copy with every degradation recorded; incidents; truth.
+  Byte-stable by construction.
 - `bundles/toy-gateway/` — the committed fixture: fifty merchants, a six-
   service gateway, four incidents. Regenerated and compared by the tests.
-- `scripts/backtest.sh` — runs blast-radius over a bundle and prints its
-  estimate against the truth for every incident, on the answer key and on
-  the degraded registers.
+- `scripts/backtest.sh` — runs blast-radius's backtest harness over a
+  bundle, on the answer key and on the degraded registers, and reports its
+  verdict against the tolerance the world declared.
 
 ## What does not exist yet
 
