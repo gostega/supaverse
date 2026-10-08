@@ -20,6 +20,6 @@ check:
 bundles:
 	go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out bundles/toy-gateway --force
 
-## backtest: run blast-radius over the toy bundle and compare with the truth (needs ../blast-radius or $$BLAST_RADIUS)
+## backtest: blast-radius's harness over the toy bundle, answer key and observed (needs ../blast-radius at the pinned commit, or $$BLAST_RADIUS)
 backtest:
 	scripts/backtest.sh bundles/toy-gateway

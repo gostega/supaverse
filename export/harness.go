@@ -1,0 +1,122 @@
+package export
+
+import (
+	"sort"
+
+	"github.com/gostega/supaverse/gen"
+	"github.com/gostega/supaverse/spec"
+	"github.com/gostega/supaverse/truth"
+)
+
+// HarnessIncident is one row of incidents.json, the input to blast-radius's
+// backtest harness (schema/blastradius/incidents.schema.json): the service
+// that broke as the registers name it, the window, the mechanism, and what
+// actually happened per exposure unit. The harness runs retrospective
+// exposure over the registers beside it and scores the result against
+// Actual.
+type HarnessIncident struct {
+	ID              string        `json:"id"`
+	ImpairedService string        `json:"impaired_service"`
+	WindowStart     string        `json:"window_start"`
+	WindowEnd       string        `json:"window_end"`
+	Mechanism       string        `json:"mechanism"`
+	Actual          HarnessActual `json:"actual"`
+	Notes           string        `json:"notes,omitempty"`
+}
+
+// HarnessActual is the truth in the harness's shape: lost volume per
+// exposure unit in one metric. Units with no loss are listed as 0, which the
+// schema allows and which says so explicitly.
+type HarnessActual struct {
+	Metric string             `json:"metric"`
+	Units  map[string]float64 `json:"units"`
+	Source string             `json:"source,omitempty"`
+}
+
+// Harness builds incidents.json rows for both sides of a bundle: the answer
+// key (true windows) and the observed copy (the windows as the organisation
+// recorded them, after degradations). Actual is the same truth on both
+// sides; only the window differs, because the truth of what was lost does
+// not depend on what anyone wrote down.
+func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIncident) {
+	w := run.World
+	byID := map[string]*truth.Summary{}
+	for i := range run.Truth {
+		byID[run.Truth[i].Incident] = &run.Truth[i]
+	}
+	for i, inc := range incidents {
+		if inc.Service == "" {
+			// A fault the observer's registers cannot name is not a harness
+			// incident: there is no service to query. The truth still records
+			// it (truth/<id>.summary.json).
+			continue
+		}
+		var specInc spec.Incident
+		for _, si := range w.Incidents {
+			if si.ID == inc.ID {
+				specInc = si
+			}
+		}
+		row := HarnessIncident{
+			ID: inc.ID, ImpairedService: inc.Service, Mechanism: mechanism(w, specInc, inc),
+			Actual: HarnessActual{Metric: w.Metric, Units: map[string]float64{}, Source: "supaverse truth log, level 0 (computed)"},
+			Notes:  inc.Title,
+		}
+		if t := byID[inc.ID]; t != nil {
+			for _, us := range t.Units {
+				if us.Depth > w.Depth || us.Metric != w.Metric {
+					continue
+				}
+				row.Actual.Units[us.Party] += us.Lost
+			}
+		}
+		k := row
+		k.WindowStart, k.WindowEnd = inc.Window.Start, inc.Window.End
+		o := row
+		o.Actual = HarnessActual{Metric: row.Actual.Metric, Units: row.Actual.Units, Source: row.Actual.Source}
+		o.WindowStart, o.WindowEnd = observed[i].Window.Start, observed[i].Window.End
+		if o.WindowStart != k.WindowStart {
+			o.Notes = inc.Title + ". Window as recorded by the organisation; see observed/degradations.json."
+		}
+		key = append(key, k)
+		obs = append(obs, o)
+	}
+	return key, obs
+}
+
+// mechanism names the failure mechanism in the harness's vocabulary. The
+// spec may say; otherwise it is read off the fault and the graph: a starve
+// is shared_infrastructure; a fault beyond the observer's boundary is
+// boundary; a fault that reaches the entry systems only partly (a soft edge
+// or a degrade) is partial; a total failure of a system the customers enter
+// at directly is single_hop; any other total failure is total.
+func mechanism(w *spec.World, si spec.Incident, inc Incident) string {
+	if si.Mechanism != "" {
+		return si.Mechanism
+	}
+	if si.Fault.Kind == spec.FaultStarve {
+		return "shared_infrastructure"
+	}
+	if party, _ := spec.Ref(si.Fault.Target); party != w.Observer {
+		return "boundary"
+	}
+	obs := w.Party(w.Observer)
+	entries := map[string]bool{}
+	for _, pr := range obs.Products {
+		entries[ServiceID(w.Observer, pr.Entry)] = true
+	}
+	ids := make([]string, 0, len(inc.Impaired))
+	for id := range inc.Impaired {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if entries[id] && inc.Impaired[id] < 1 {
+			return "partial"
+		}
+	}
+	if entries[inc.Service] {
+		return "single_hop"
+	}
+	return "total"
+}

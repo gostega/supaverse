@@ -283,6 +283,9 @@ func (w *World) Validate() error {
 		} else if inc.Fault.By != "" {
 			bad("incident %q: `by` is only for starve", inc.ID)
 		}
+		if inc.Mechanism != "" && !isMechanism(inc.Mechanism) {
+			bad("incident %q: mechanism %q is not one of %v", inc.ID, inc.Mechanism, Mechanisms)
+		}
 		if inc.Window.Start.IsZero() || inc.Window.End.IsZero() {
 			bad("incident %q: window start and end required", inc.ID)
 		} else {
@@ -342,8 +345,39 @@ func (w *World) Validate() error {
 		}
 	}
 
+	if b := w.Backtest; b != nil {
+		if b.MaxRatio < 1 {
+			bad("backtest.max_ratio: must be >= 1, got %v", b.MaxRatio)
+		}
+		if b.RankingTopN < 0 || b.MinIncidents < 0 {
+			bad("backtest: ranking_top_n and min_incidents must be >= 0")
+		}
+		if b.DeclaredAt.IsZero() {
+			bad("backtest.declared_at: required; the tolerance is declared before any run")
+		} else if b.DeclaredAt.Location().String() != "UTC" {
+			bad("backtest.declared_at: must be UTC (write it with a Z)")
+		}
+		if b.DeclaredBy == "" {
+			bad("backtest.declared_by: required")
+		}
+		for _, m := range b.RequiredMechanisms {
+			if !isMechanism(m) {
+				bad("backtest.required_mechanisms: %q is not one of %v", m, Mechanisms)
+			}
+		}
+	}
+
 	errs = append(errs, lintNothingReal(w)...)
 	return errors.Join(errs...)
+}
+
+func isMechanism(m string) bool {
+	for _, k := range Mechanisms {
+		if k == m {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *World) isPopulation(id string) bool {

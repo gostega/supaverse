@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: gostega/blast-radius
-          ref: 519fd88017c2a2447a277d3a70d5ae2677852ea5
+          ref: 9c19140fa40a4f91b5dc802a0eff96f978c7ae12
           path: blast-radius
           token: ${{ env.CONSUMER_TOKEN }}
       - if: env.CONSUMER_TOKEN != ''
@@ -45,7 +45,7 @@ jobs:
         with:
           python-version: "3.13"
       - if: env.CONSUMER_TOKEN != ''
-        run: pip install -e "./blast-radius[dev]" pyyaml
+        run: pip install -e "./blast-radius[dev]"
       - if: env.CONSUMER_TOKEN != ''
         run: python -m core.derive_cli ${{ github.workspace }}/bundles/toy-gateway/registers
         working-directory: blast-radius

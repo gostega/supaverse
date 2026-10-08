@@ -135,6 +135,20 @@ incidents:
     fault: { kind: degrade, target: scheme/network, severity: 0.3 }
     window: { start: 2026-09-08T09:00:00Z, end: 2026-09-08T10:00:00Z }
 
+# The bar blast-radius's harness scores itself against, declared here before
+# any run. Within 3x on totals, the right three worst-hit merchants, every
+# merchant that lost anything predicted exposed, and all four mechanisms
+# exercised. The first run does not pass it (DESIGN.md, First findings); the
+# point is that the number is declared, not that it is met.
+backtest:
+  max_ratio: 3
+  ranking_top_n: 3
+  min_incidents: 4
+  required_mechanisms: [partial, shared_infrastructure, total, boundary]
+  declared_at: 2026-10-08T13:30:00Z
+  declared_by: toy-gateway world spec
+  rationale: "Within 3x and the right worst-hit merchants is enough to triage a change; a missed merchant is never acceptable because that is the under-modelling the backtest exists to find."
+
 # What observed/ does to the answer key. Each is a thing real registers have.
 degradations:
   - { kind: drop_edges,         fraction: 0.2,  note: A fifth of the dependency map was never written down }

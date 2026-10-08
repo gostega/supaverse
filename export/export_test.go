@@ -202,3 +202,59 @@ func TestIncidentFileUsesSpecFieldNames(t *testing.T) {
 		t.Fatalf("fault: %v", fault)
 	}
 }
+
+func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
+	run := toyRun(t)
+	regs, incidents, _ := Build(run)
+	_, obsInc, _, err := Degrade(run.World, run.Seed, regs, incidents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, obs := Harness(run, incidents, obsInc)
+	if err := ValidateDoc("incidents.json", key); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateDoc("incidents.json", obs); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateDoc("backtest_tolerance.json", run.World.Backtest); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"inc-0001": "partial", "inc-0002": "shared_infrastructure", "inc-0003": "total", "inc-0004": "boundary"}
+	if len(key) != len(want) {
+		t.Fatalf("%d harness rows, want %d", len(key), len(want))
+	}
+	for i, row := range key {
+		if row.Mechanism != want[row.ID] {
+			t.Errorf("%s: mechanism %q, want %q", row.ID, row.Mechanism, want[row.ID])
+		}
+		var total float64
+		for _, v := range row.Actual.Units {
+			total += v
+		}
+		if total != run.Truth[i].ByDepth[0].Lost[run.World.Metric] {
+			t.Errorf("%s: actual total %v, truth summary %v", row.ID, total, run.Truth[i].ByDepth[0].Lost[run.World.Metric])
+		}
+		if len(row.Actual.Units) != len(run.Units) {
+			t.Errorf("%s: %d units listed, want every depth-1 party (%d)", row.ID, len(row.Actual.Units), len(run.Units))
+		}
+		// Observed rows carry the organisation's window and the same truth.
+		if obs[i].WindowStart == row.WindowStart {
+			t.Errorf("%s: observed window not shifted", row.ID)
+		}
+		if obs[i].Actual.Units[run.Units[0].ID] != row.Actual.Units[run.Units[0].ID] {
+			t.Errorf("%s: observed truth differs from the answer key's", row.ID)
+		}
+	}
+}
+
+func TestExplicitMechanismWins(t *testing.T) {
+	w, _ := spec.Load("../spec/worlds/toy-gateway.yaml")
+	w.Incidents[0].Mechanism = "other"
+	run, _ := gen.Generate(w, w.Seed)
+	_, incidents, _ := Build(run)
+	key, _ := Harness(run, incidents, incidents)
+	if key[0].Mechanism != "other" {
+		t.Fatalf("got %q", key[0].Mechanism)
+	}
+}

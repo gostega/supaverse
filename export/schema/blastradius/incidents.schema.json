@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/incidents.schema.json",
+  "title": "Past incidents with ground truth (backtest input)",
+  "description": "Incidents the organisation has real numbers for. The backtest runs retrospective exposure over each and scores it against `actual`. Choose incidents that exercise different mechanisms; prefer ones wholly inside the modelled scope. Record disagreements about the window in `notes` rather than silently picking one.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "impaired_service", "window_start", "window_end", "mechanism", "actual"],
+    "properties": {
+      "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+      "impaired_service": { "type": "string", "description": "The node that was impaired. For a resource-exhaustion incident this is the starved shared resource, not the workload that starved it." },
+      "window_start": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+      "window_end": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+      "mechanism": {
+        "type": "string",
+        "enum": ["single_hop", "partial", "shared_infrastructure", "total", "boundary", "other"],
+        "description": "Which failure mechanism this incident exercises. The tolerance can require coverage of specific mechanisms."
+      },
+      "actual": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["metric", "units"],
+        "properties": {
+          "metric": { "type": "string", "description": "Must match a metric in exposure_unit_volume." },
+          "units": {
+            "type": "object",
+            "additionalProperties": { "type": "number", "minimum": 0 },
+            "description": "Actual lost volume per exposure unit over the window. Units with zero loss may be listed as 0 to say so explicitly."
+          },
+          "source": { "type": "string", "description": "Where these numbers came from: PIR section, warehouse query, finance reconciliation." }
+        }
+      },
+      "notes": { "type": "string" }
+    }
+  }
+}
