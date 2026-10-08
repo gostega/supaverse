@@ -1,0 +1,40 @@
+# Push runs the suite: vet, tests (which include regenerating the committed
+# bundle and comparing bytes), the spec check, and the consumer check against
+# blast-radius at the pinned commit.
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: make check
+  consumer:
+    # The bundle must be readable by its first consumer. blast-radius is
+    # checked out at the commit whose schemas are vendored in
+    # export/schema/blastradius/PIN; bump both together. If blast-radius is
+    # private, set a CONSUMER_TOKEN secret with read access to it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: gostega/blast-radius
+          ref: 519fd88017c2a2447a277d3a70d5ae2677852ea5
+          path: blast-radius
+          token: ${{ secrets.CONSUMER_TOKEN || github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e "./blast-radius[dev]" pyyaml
+      - run: python -m core.derive_cli ${{ github.workspace }}/bundles/toy-gateway/registers
+        working-directory: blast-radius
+      - run: BLAST_RADIUS=blast-radius scripts/backtest.sh bundles/toy-gateway
