@@ -3,8 +3,7 @@
   "title": "Auth token service down",
   "fault": {
     "kind": "stop",
-    "target": "gateway/auth",
-    "severity": 1
+    "target": "gateway/auth"
   },
   "window": {
     "start": "2026-09-08T03:20:00Z",

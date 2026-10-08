@@ -4,4 +4,4 @@
 // dirty-tree suffix would break that. Bump it when generation changes.
 package version
 
-const Version = "0.1.0"
+const Version = "0.1.1"

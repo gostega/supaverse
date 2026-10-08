@@ -118,3 +118,63 @@ parties: [{ id: g, kind: gateway }]
 		t.Fatalf("want UTC error, got %v", err)
 	}
 }
+
+func TestShiftedIncidentMustStayOnTheHorizon(t *testing.T) {
+	w, err := Load("worlds/toy-gateway.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Degradations = append(w.Degradations, Degradation{Kind: DegradeShiftIncident, Hours: 10})
+	err = w.Validate()
+	if err == nil || !strings.Contains(err.Error(), "leaves the horizon") {
+		t.Fatalf("a +10h shift pushes inc-0002 past the horizon and must be rejected, got %v", err)
+	}
+}
+
+func TestSeverityIsOnlyForDegrade(t *testing.T) {
+	w, err := Load("worlds/toy-gateway.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Incidents[0].Fault.Severity != 0 {
+		t.Errorf("stop fault carries severity %v", w.Incidents[0].Fault.Severity)
+	}
+	if w.Incidents[3].Fault.Severity != 0.3 {
+		t.Errorf("degrade fault lost its severity: %v", w.Incidents[3].Fault.Severity)
+	}
+	w.Incidents[0].Fault.Severity = 0.5
+	if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "only for degrade") {
+		t.Fatalf("severity on a stop must be rejected, got %v", err)
+	}
+}
+
+func TestCheckOutputIsOrdered(t *testing.T) {
+	src := `
+version: 1
+name: w
+seed: 1
+horizon: { start: 2026-01-01T00:00:00Z, hours: 1 }
+metric: m
+observer: g
+curves:
+  b: { hourly: [1], weekly: [1] }
+  a: { hourly: [1], weekly: [1] }
+  c: { hourly: [1], weekly: [1] }
+parties: [{ id: g, kind: gateway }]
+`
+	var first string
+	for i := 0; i < 5; i++ {
+		_, err := Parse([]byte(src))
+		if err == nil {
+			t.Fatal("want errors")
+		}
+		if first == "" {
+			first = err.Error()
+		} else if err.Error() != first {
+			t.Fatal("validation output changed between runs")
+		}
+	}
+	if !strings.HasPrefix(strings.TrimSpace(first), `curve "a"`) {
+		t.Errorf("errors not in key order:\n%s", first)
+	}
+}

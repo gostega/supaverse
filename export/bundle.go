@@ -28,11 +28,22 @@ type WorldFile struct {
 	Spec             *spec.World   `yaml:"spec"`
 }
 
+// bundleEntries is everything a bundle directory holds.
+var bundleEntries = []string{"world.yaml", "registers", "observed", "incidents", "truth"}
+
 // Write writes a bundle directory. dir must not exist or must be empty
 // unless force is set: a bundle is immutable once written.
 func Write(run *gen.Run, dir string, force bool) error {
-	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 && !force {
-		return fmt.Errorf("%s is not empty; bundles are immutable (pass --force to rewrite)", dir)
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		if !force {
+			return fmt.Errorf("%s is not empty; bundles are immutable (pass --force to rewrite)", dir)
+		}
+		// A rewritten bundle is a whole bundle, never a mix of two runs.
+		for _, name := range bundleEntries {
+			if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
+				return err
+			}
+		}
 	}
 	regs, incidents, err := Build(run)
 	if err != nil {
@@ -100,7 +111,10 @@ func Write(run *gen.Run, dir string, force bool) error {
 }
 
 func observe(run *gen.Run, regs *Registers, incidents []Incident) (*Registers, []Incident, []Applied, error) {
-	observed, obsIncidents, applied := Degrade(run.World, run.Seed, regs, incidents)
+	observed, obsIncidents, applied, err := Degrade(run.World, run.Seed, regs, incidents)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	if applied == nil {
 		applied = []Applied{}
 	}

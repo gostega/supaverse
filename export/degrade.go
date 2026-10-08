@@ -24,7 +24,7 @@ type Applied struct {
 // Degrade applies the world's degradations to a copy of the registers and
 // incidents. Each degradation draws from its own stream, so adding one does
 // not change what the others do.
-func Degrade(w *spec.World, seed uint64, regs *Registers, incidents []Incident) (*Registers, []Incident, []Applied) {
+func Degrade(w *spec.World, seed uint64, regs *Registers, incidents []Incident) (*Registers, []Incident, []Applied, error) {
 	out := clone(regs)
 	incs := make([]Incident, len(incidents))
 	copy(incs, incidents)
@@ -72,11 +72,17 @@ func Degrade(w *spec.World, seed uint64, regs *Registers, incidents []Incident) 
 			a.Details["rows"] = units
 		case spec.DegradeSkewVerified:
 			for j := range out.Usage {
-				t, _ := time.Parse(time.RFC3339, out.Usage[j].LastVerifiedAt)
+				t, err := parseTS(out.Usage[j].LastVerifiedAt)
+				if err != nil {
+					return nil, nil, nil, err
+				}
 				out.Usage[j].LastVerifiedAt = ts(t.AddDate(0, 0, -d.Days))
 			}
 			for j := range out.Dependencies {
-				t, _ := time.Parse(time.RFC3339, out.Dependencies[j].LastVerifiedAt)
+				t, err := parseTS(out.Dependencies[j].LastVerifiedAt)
+				if err != nil {
+					return nil, nil, nil, err
+				}
 				out.Dependencies[j].LastVerifiedAt = ts(t.AddDate(0, 0, -d.Days))
 			}
 			a.Changed = len(out.Usage) + len(out.Dependencies)
@@ -91,8 +97,14 @@ func Degrade(w *spec.World, seed uint64, regs *Registers, incidents []Incident) 
 			a.Changed = n
 		case spec.DegradeShiftIncident:
 			for j := range incs {
-				s, _ := time.Parse(time.RFC3339, incs[j].Window.Start)
-				e, _ := time.Parse(time.RFC3339, incs[j].Window.End)
+				s, err := parseTS(incs[j].Window.Start)
+				if err != nil {
+					return nil, nil, nil, err
+				}
+				e, err := parseTS(incs[j].Window.End)
+				if err != nil {
+					return nil, nil, nil, err
+				}
 				shift := time.Duration(d.Hours) * time.Hour
 				incs[j].Window = Window{Start: ts(s.Add(shift)), End: ts(e.Add(shift))}
 			}
@@ -103,7 +115,15 @@ func Degrade(w *spec.World, seed uint64, regs *Registers, incidents []Incident) 
 		}
 		applied = append(applied, a)
 	}
-	return out, incs, applied
+	return out, incs, applied, nil
+}
+
+func parseTS(v string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("degrade: bad timestamp %q: %w", v, err)
+	}
+	return t, nil
 }
 
 func clone(r *Registers) *Registers {

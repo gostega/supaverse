@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gostega/supaverse/gen"
 	"github.com/gostega/supaverse/spec"
@@ -33,7 +35,10 @@ func TestRegistersValidateAgainstConsumerSchemas(t *testing.T) {
 	if err := Validate(regs); err != nil {
 		t.Fatal(err)
 	}
-	observed, _, applied := Degrade(run.World, run.Seed, regs, incidents)
+	observed, _, applied, err := Degrade(run.World, run.Seed, regs, incidents)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := Validate(observed); err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +99,55 @@ func TestWriteIsByteStable(t *testing.T) {
 	compareTrees(t, a, b)
 	if err := Write(run, a, false); err == nil {
 		t.Fatal("rewriting a bundle without --force must be refused")
+	}
+	// --force rewrites the whole bundle: nothing a bundle owns survives from
+	// before. What a bundle does not own (a stray file beside world.yaml) is
+	// left alone; --force never deletes what Write did not write.
+	os.WriteFile(filepath.Join(a, "incidents", "inc-9999.json"), []byte("{}"), 0o644)
+	os.WriteFile(filepath.Join(a, "registers", "notes.txt"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(a, "stray.txt"), []byte("x"), 0o644)
+	if err := Write(run, a, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, stale := range []string{"incidents/inc-9999.json", "registers/notes.txt"} {
+		if _, err := os.Stat(filepath.Join(a, stale)); err == nil {
+			t.Errorf("%s survived --force", stale)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(a, "stray.txt")); err != nil {
+		t.Error("--force deleted a file the bundle does not own")
+	}
+	os.Remove(filepath.Join(a, "stray.txt"))
+	compareTrees(t, a, b)
+}
+
+func TestObservedWindowsStayOnTheData(t *testing.T) {
+	run := toyRun(t)
+	regs, incidents, _ := Build(run)
+	_, obs, _, err := Degrade(run.World, run.Seed, regs, incidents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := run.World.Horizon
+	for _, inc := range obs {
+		s, _ := time.Parse(time.RFC3339, inc.Window.Start)
+		e, _ := time.Parse(time.RFC3339, inc.Window.End)
+		if s.Before(h.Start) || e.After(h.End()) {
+			t.Errorf("%s observed window %s..%s leaves the horizon", inc.ID, inc.Window.Start, inc.Window.End)
+		}
+	}
+}
+
+func TestBoundaryNodeNamedWhenPartyHasNoName(t *testing.T) {
+	w, _ := spec.Load("../spec/worlds/toy-gateway.yaml")
+	w.Parties[1].Name = ""
+	w.Normalize()
+	run, _ := gen.Generate(w, w.Seed)
+	regs, _, _ := Build(run)
+	for _, s := range regs.Services {
+		if s.ID == "scheme.network" && !strings.HasPrefix(s.Name, "scheme: ") {
+			t.Errorf("boundary node name %q", s.Name)
+		}
 	}
 }
 

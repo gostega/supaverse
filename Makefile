@@ -14,7 +14,7 @@ vet:
 
 ## check: validate every example world
 check:
-	@for w in spec/worlds/*.yaml; do go run ./cmd/supaverse check $$w; done
+	@for w in spec/worlds/*.yaml; do go run ./cmd/supaverse check $$w || exit 1; done
 
 ## bundles: regenerate the committed fixture bundles (after a deliberate change and a version bump)
 bundles:

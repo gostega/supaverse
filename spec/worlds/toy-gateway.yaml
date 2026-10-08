@@ -141,4 +141,4 @@ degradations:
   - { kind: impact_unknown,     fraction: 0.5,  note: Half the edges have no measured impact factor and default to total loss }
   - { kind: provisioned_only,   fraction: 0.5,  note: "Half the usage rows come from config flags, not traffic" }
   - { kind: skew_last_verified, days: 30,       note: Nobody has re-verified usage in a month }
-  - { kind: shift_incident,     hours: 10,      note: The incident window was recorded in local time and labelled UTC }
+  - { kind: shift_incident,     hours: -10,     note: "The incident window was UTC, got read as local time, and was converted to UTC again" }

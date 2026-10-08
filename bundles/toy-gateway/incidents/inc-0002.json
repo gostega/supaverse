@@ -4,7 +4,6 @@
   "fault": {
     "kind": "starve",
     "target": "gateway/shared-cache",
-    "severity": 1,
     "by": "gateway/reporting"
   },
   "window": {

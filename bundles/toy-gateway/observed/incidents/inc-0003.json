@@ -3,12 +3,11 @@
   "title": "Ledger unavailable",
   "fault": {
     "kind": "stop",
-    "target": "gateway/ledger",
-    "severity": 1
+    "target": "gateway/ledger"
   },
   "window": {
-    "start": "2026-09-08T08:00:00Z",
-    "end": "2026-09-08T08:30:00Z"
+    "start": "2026-09-07T12:00:00Z",
+    "end": "2026-09-07T12:30:00Z"
   },
   "time_mode": "computed",
   "service": "ledger",
