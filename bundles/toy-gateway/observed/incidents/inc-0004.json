@@ -1,0 +1,20 @@
+{
+  "id": "inc-0004",
+  "title": "Scheme network degraded",
+  "fault": {
+    "kind": "degrade",
+    "target": "scheme/network",
+    "severity": 0.3
+  },
+  "window": {
+    "start": "2026-09-08T19:00:00Z",
+    "end": "2026-09-08T20:00:00Z"
+  },
+  "time_mode": "computed",
+  "service": "scheme.network",
+  "impaired": {
+    "api-edge": 0.3,
+    "router": 0.3,
+    "scheme.network": 0.3
+  }
+}

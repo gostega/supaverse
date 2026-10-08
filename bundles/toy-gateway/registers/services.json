@@ -1,0 +1,9 @@
+[
+  {"id":"api-edge","name":"Payments API edge","category":"api","owner":"edge-team","source":"adapter_query"},
+  {"id":"auth","name":"Auth token service","category":"api","owner":"identity-team","source":"adapter_query"},
+  {"id":"router","name":"Payment router","category":"api","owner":"payments-core","source":"adapter_query"},
+  {"id":"ledger","name":"Ledger","category":"datastore","owner":"payments-core","source":"adapter_query"},
+  {"id":"shared-cache","name":"Shared cache","category":"datastore","owner":"platform-team","source":"adapter_query"},
+  {"id":"reporting","name":"Merchant reporting","category":"api","owner":"data-team","source":"adapter_query"},
+  {"id":"scheme.network","name":"Card scheme: Scheme network","category":"third_party","is_external_boundary":true,"source":"manual","notes":"Beyond Toy Gateway's boundary. No outgoing edges by construction."}
+]

@@ -1,0 +1,6 @@
+[
+  {"service_id":"api-edge","stated_tier":1,"source":"document"},
+  {"service_id":"ledger","stated_tier":2,"source":"document"},
+  {"service_id":"reporting","stated_tier":3,"source":"document"},
+  {"service_id":"router","stated_tier":1,"source":"document"}
+]

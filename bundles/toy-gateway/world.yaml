@@ -1,0 +1,327 @@
+supaverse_version: 0.1.0
+seed: 20261008
+observer: gateway
+depth: 1
+fidelity:
+  default: 0
+  overrides: {}
+time_mode: computed
+spec:
+  version: 1
+  name: toy-gateway
+  title: A toy payment gateway and its merchants
+  seed: 20261008
+  horizon:
+    start: 2026-09-07T00:00:00Z
+    hours: 48
+  metric: attempted_value_minor_units
+  observer: gateway
+  depth: 1
+  fidelity:
+    default: 0
+    overrides: {}
+  curves:
+    always-on:
+      hourly:
+        - 0.8
+        - 0.7
+        - 0.7
+        - 0.7
+        - 0.7
+        - 0.8
+        - 0.9
+        - 1
+        - 1.1
+        - 1.2
+        - 1.2
+        - 1.2
+        - 1.2
+        - 1.2
+        - 1.2
+        - 1.2
+        - 1.2
+        - 1.2
+        - 1.1
+        - 1
+        - 1
+        - 0.9
+        - 0.9
+        - 0.8
+      weekly:
+        - 1
+        - 1
+        - 1
+        - 1
+        - 1
+        - 1
+        - 1
+    retail:
+      hourly:
+        - 0.2
+        - 0.1
+        - 0.1
+        - 0.1
+        - 0.1
+        - 0.2
+        - 0.4
+        - 0.7
+        - 1
+        - 1.3
+        - 1.5
+        - 1.7
+        - 1.9
+        - 1.7
+        - 1.5
+        - 1.4
+        - 1.4
+        - 1.6
+        - 1.7
+        - 1.5
+        - 1.2
+        - 0.9
+        - 0.6
+        - 0.4
+      weekly:
+        - 0.9
+        - 0.9
+        - 1
+        - 1.1
+        - 1.3
+        - 1.2
+        - 0.6
+  personas:
+    large-platform:
+      title: Large platform, global, machine-driven
+      hourly_value:
+        median: 5e+06
+        sigma: 0.4
+      ticket:
+        median: 4500
+        sigma: 0.6
+      curve: always-on
+      utc_offset_hours: 0
+      retries: 3
+      noise: 0.05
+    mid-retailer:
+      title: Mid-size retailer with an online store
+      hourly_value:
+        median: 400000
+        sigma: 0.5
+      ticket:
+        median: 6000
+        sigma: 0.5
+      curve: retail
+      utc_offset_hours: 10
+      retries: 2
+      noise: 0.1
+    small-shop:
+      title: Small shop, one till, trading hours
+      hourly_value:
+        median: 40000
+        sigma: 0.5
+      ticket:
+        median: 3500
+        sigma: 0.4
+      curve: retail
+      utc_offset_hours: 10
+      retries: 1
+      noise: 0.15
+  parties:
+    - id: gateway
+      kind: gateway
+      name: Toy Gateway
+      systems:
+        - id: api-edge
+          name: Payments API edge
+          category: api
+          owner: edge-team
+        - id: auth
+          name: Auth token service
+          category: api
+          owner: identity-team
+        - id: router
+          name: Payment router
+          category: api
+          owner: payments-core
+        - id: ledger
+          name: Ledger
+          category: datastore
+          owner: payments-core
+        - id: shared-cache
+          name: Shared cache
+          category: datastore
+          owner: platform-team
+        - id: reporting
+          name: Merchant reporting
+          category: api
+          owner: data-team
+      dependencies:
+        - from: gateway/api-edge
+          "on": gateway/auth
+          kind: auth
+          loss: 0.65
+          notes: Clients retry on a token error; measured in a past incident at about 65 percent
+        - from: gateway/api-edge
+          "on": gateway/router
+          kind: service_call
+          loss: 1
+          notes: ""
+        - from: gateway/api-edge
+          "on": gateway/shared-cache
+          kind: shared_infrastructure
+          loss: 0.8
+          notes: Session cache; a cold cache serves most requests slowly rather than failing them
+        - from: gateway/router
+          "on": gateway/ledger
+          kind: data
+          loss: 1
+          notes: ""
+        - from: gateway/router
+          "on": scheme/network
+          kind: service_call
+          loss: 1
+          notes: ""
+        - from: gateway/reporting
+          "on": gateway/shared-cache
+          kind: shared_infrastructure
+          loss: 1
+          notes: ""
+        - from: gateway/reporting
+          "on": gateway/ledger
+          kind: data
+          loss: 1
+          notes: ""
+      products:
+        - id: card-payments
+          name: Card payments
+          entry: gateway/api-edge
+          metric: attempted_value_minor_units
+        - id: reporting
+          name: Merchant reporting
+          entry: gateway/reporting
+          metric: request_count
+      processes:
+        - id: checkout
+          name: Merchant checkout
+          tier: 1
+          depends_on:
+            - gateway/api-edge
+          reference: Severity framework, tier 1 table
+        - id: settlement
+          name: End-of-day settlement
+          tier: 2
+          depends_on:
+            - gateway/ledger
+          reference: Severity framework, tier 2 table
+        - id: reporting
+          name: Merchant reporting
+          tier: 3
+          depends_on:
+            - gateway/reporting
+          reference: Severity framework, all other features
+      stated_tiers:
+        api-edge: 1
+        ledger: 2
+        reporting: 3
+        router: 1
+    - id: scheme
+      kind: scheme
+      name: Card scheme
+      systems:
+        - id: network
+          name: Scheme network
+          category: third_party
+          owner: ""
+      dependencies: []
+      products: []
+      processes: []
+      stated_tiers: {}
+  populations:
+    - id: merchants
+      kind: merchant
+      count: 50
+      id_prefix: m-
+      customer_of: gateway
+      products:
+        - id: card-payments
+          probability: 1
+        - id: reporting
+          probability: 0.4
+      personas:
+        - persona: small-shop
+          weight: 0.6
+        - persona: mid-retailer
+          weight: 0.3
+        - persona: large-platform
+          weight: 0.1
+      fallback:
+        - probability: 0.1
+          keeps: 0.5
+          note: Runs a second gateway behind a client-side failover; about half of failing volume moves there
+  incidents:
+    - id: inc-0001
+      title: Auth token service down
+      fault:
+        kind: stop
+        target: gateway/auth
+        severity: 1
+        by: ""
+      window:
+        start: 2026-09-08T03:20:00Z
+        end: 2026-09-08T04:05:00Z
+    - id: inc-0002
+      title: Reporting floods the shared cache
+      fault:
+        kind: starve
+        target: gateway/shared-cache
+        severity: 1
+        by: gateway/reporting
+      window:
+        start: 2026-09-08T14:00:00Z
+        end: 2026-09-08T15:30:00Z
+    - id: inc-0003
+      title: Ledger unavailable
+      fault:
+        kind: stop
+        target: gateway/ledger
+        severity: 1
+        by: ""
+      window:
+        start: 2026-09-07T22:00:00Z
+        end: 2026-09-07T22:30:00Z
+    - id: inc-0004
+      title: Scheme network degraded
+      fault:
+        kind: degrade
+        target: scheme/network
+        severity: 0.3
+        by: ""
+      window:
+        start: 2026-09-08T09:00:00Z
+        end: 2026-09-08T10:00:00Z
+  degradations:
+    - kind: drop_edges
+      fraction: 0.2
+      days: 0
+      hours: 0
+      note: A fifth of the dependency map was never written down
+    - kind: impact_unknown
+      fraction: 0.5
+      days: 0
+      hours: 0
+      note: Half the edges have no measured impact factor and default to total loss
+    - kind: provisioned_only
+      fraction: 0.5
+      days: 0
+      hours: 0
+      note: Half the usage rows come from config flags, not traffic
+    - kind: skew_last_verified
+      fraction: 0
+      days: 30
+      hours: 0
+      note: Nobody has re-verified usage in a month
+    - kind: shift_incident
+      fraction: 0
+      days: 0
+      hours: 10
+      note: The incident window was recorded in local time and labelled UTC

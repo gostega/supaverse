@@ -1,0 +1,5 @@
+[
+  {"id":"checkout","name":"Merchant checkout","stated_tier":1,"depends_on":["api-edge"],"framework_reference":"Severity framework, tier 1 table","source":"document"},
+  {"id":"settlement","name":"End-of-day settlement","stated_tier":2,"depends_on":["ledger"],"framework_reference":"Severity framework, tier 2 table","source":"document"},
+  {"id":"reporting","name":"Merchant reporting","stated_tier":3,"depends_on":["reporting"],"framework_reference":"Severity framework, all other features","source":"document"}
+]
