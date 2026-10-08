@@ -1,0 +1,21 @@
+{
+  "id": "inc-0003",
+  "title": "Ledger unavailable",
+  "fault": {
+    "kind": "stop",
+    "target": "gateway/ledger",
+    "severity": 1
+  },
+  "window": {
+    "start": "2026-09-07T22:00:00Z",
+    "end": "2026-09-07T22:30:00Z"
+  },
+  "time_mode": "computed",
+  "service": "ledger",
+  "impaired": {
+    "api-edge": 1,
+    "ledger": 1,
+    "reporting": 1,
+    "router": 1
+  }
+}

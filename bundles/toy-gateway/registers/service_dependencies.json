@@ -1,0 +1,9 @@
+[
+  {"service_id":"api-edge","depends_on_id":"auth","kind":"auth","impact_factor":0.65,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-09-07T00:00:00Z","notes":"Clients retry on a token error; measured in a past incident at about 65 percent"},
+  {"service_id":"api-edge","depends_on_id":"router","kind":"service_call","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-09-07T00:00:00Z"},
+  {"service_id":"api-edge","depends_on_id":"shared-cache","kind":"shared_infrastructure","impact_factor":0.8,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-09-07T00:00:00Z","notes":"Session cache; a cold cache serves most requests slowly rather than failing them"},
+  {"service_id":"router","depends_on_id":"ledger","kind":"data","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-09-07T00:00:00Z"},
+  {"service_id":"router","depends_on_id":"scheme.network","kind":"service_call","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-09-07T00:00:00Z"},
+  {"service_id":"reporting","depends_on_id":"shared-cache","kind":"shared_infrastructure","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-09-07T00:00:00Z"},
+  {"service_id":"reporting","depends_on_id":"ledger","kind":"data","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-09-07T00:00:00Z"}
+]

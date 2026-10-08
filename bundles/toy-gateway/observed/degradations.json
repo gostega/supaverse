@@ -1,0 +1,83 @@
+[
+  {
+    "kind": "drop_edges",
+    "fraction": 0.2,
+    "note": "A fifth of the dependency map was never written down",
+    "changed": 2,
+    "details": {
+      "dropped": [
+        "router->scheme.network",
+        "reporting->ledger"
+      ]
+    }
+  },
+  {
+    "kind": "impact_unknown",
+    "fraction": 0.5,
+    "note": "Half the edges have no measured impact factor and default to total loss",
+    "changed": 2,
+    "details": {
+      "edges": [
+        "api-edge->auth",
+        "api-edge->shared-cache"
+      ]
+    }
+  },
+  {
+    "kind": "provisioned_only",
+    "fraction": 0.5,
+    "note": "Half the usage rows come from config flags, not traffic",
+    "changed": 35,
+    "details": {
+      "rows": [
+        "m-0001/api-edge",
+        "m-0002/api-edge",
+        "m-0005/api-edge",
+        "m-0007/reporting",
+        "m-0008/api-edge",
+        "m-0009/api-edge",
+        "m-0013/reporting",
+        "m-0015/api-edge",
+        "m-0016/api-edge",
+        "m-0017/reporting",
+        "m-0019/reporting",
+        "m-0020/api-edge",
+        "m-0020/reporting",
+        "m-0021/api-edge",
+        "m-0023/api-edge",
+        "m-0026/api-edge",
+        "m-0028/api-edge",
+        "m-0029/api-edge",
+        "m-0029/reporting",
+        "m-0030/api-edge",
+        "m-0030/reporting",
+        "m-0031/api-edge",
+        "m-0031/reporting",
+        "m-0032/api-edge",
+        "m-0034/api-edge",
+        "m-0035/reporting",
+        "m-0036/api-edge",
+        "m-0037/api-edge",
+        "m-0038/api-edge",
+        "m-0041/api-edge",
+        "m-0042/api-edge",
+        "m-0043/api-edge",
+        "m-0044/api-edge",
+        "m-0044/reporting",
+        "m-0049/api-edge"
+      ]
+    }
+  },
+  {
+    "kind": "skew_last_verified",
+    "days": 30,
+    "note": "Nobody has re-verified usage in a month",
+    "changed": 74
+  },
+  {
+    "kind": "shift_incident",
+    "hours": 10,
+    "note": "The incident window was recorded in local time and labelled UTC",
+    "changed": 4
+  }
+]
