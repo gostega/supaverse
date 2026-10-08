@@ -43,6 +43,7 @@ type World struct {
 	Populations  []Population       `yaml:"populations" json:"populations"`
 	Incidents    []Incident         `yaml:"incidents" json:"incidents"`
 	Degradations []Degradation      `yaml:"degradations" json:"degradations"`
+	Backtest     *Backtest          `yaml:"backtest" json:"backtest,omitempty"`
 }
 
 // Horizon is the simulated period. Hourly buckets from Start for Hours hours.
@@ -205,6 +206,28 @@ type Incident struct {
 	Title  string `yaml:"title" json:"title,omitempty"`
 	Fault  Fault  `yaml:"fault" json:"fault"`
 	Window Window `yaml:"window" json:"window"`
+	// Mechanism is the failure mechanism this incident exercises, in the
+	// consumer's vocabulary (blast-radius incidents.schema.json). Optional:
+	// the exporter derives it from the fault and the graph when empty.
+	Mechanism string `yaml:"mechanism" json:"mechanism,omitempty"`
+}
+
+// Mechanisms, as blast-radius's harness names them.
+var Mechanisms = []string{"single_hop", "partial", "shared_infrastructure", "total", "boundary", "other"}
+
+// Backtest is the pass criterion a consumer's harness scores itself
+// against, declared by the world's author before any run (blast-radius
+// backtest_tolerance.schema.json: "a tolerance chosen after seeing the
+// numbers is a rationalisation"). Optional; when present the exporter writes
+// it beside the registers.
+type Backtest struct {
+	MaxRatio           float64   `yaml:"max_ratio" json:"max_ratio"`
+	RankingTopN        int       `yaml:"ranking_top_n" json:"ranking_top_n,omitempty"`
+	MinIncidents       int       `yaml:"min_incidents" json:"min_incidents,omitempty"`
+	RequiredMechanisms []string  `yaml:"required_mechanisms" json:"required_mechanisms,omitempty"`
+	DeclaredAt         time.Time `yaml:"declared_at" json:"declared_at"`
+	DeclaredBy         string    `yaml:"declared_by" json:"declared_by"`
+	Rationale          string    `yaml:"rationale" json:"rationale,omitempty"`
 }
 
 // Fault kinds. stop: the target fails completely (netlab's stop). degrade: a

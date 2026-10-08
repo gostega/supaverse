@@ -1,6 +1,7 @@
 Vendored from https://github.com/gostega/blast-radius schema/ at commit
-519fd88017c2a2447a277d3a70d5ae2677852ea5 (branch claude/trusting-pascal-1hy30q,
+9c19140fa40a4f91b5dc802a0eff96f978c7ae12 (branch claude/trusting-pascal-1hy30q,
 2026-10-08). The exporter validates registers/ and observed/ against these
-before a bundle is written (docs/bundle.md). Re-copy and update this file when
+before a bundle is written (docs/bundle.md), and incidents.json and
+backtest_tolerance.json against the harness schemas. Re-copy and update this file when
 blast-radius changes its schemas; a bundle that validates against a stale copy
 is not a bundle blast-radius will read.

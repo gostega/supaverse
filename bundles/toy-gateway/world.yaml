@@ -1,4 +1,4 @@
-supaverse_version: 0.1.1
+supaverse_version: 0.2.0
 seed: 20261008
 observer: gateway
 depth: 1
@@ -269,6 +269,7 @@ spec:
       window:
         start: 2026-09-08T03:20:00Z
         end: 2026-09-08T04:05:00Z
+      mechanism: ""
     - id: inc-0002
       title: Reporting floods the shared cache
       fault:
@@ -279,6 +280,7 @@ spec:
       window:
         start: 2026-09-08T14:00:00Z
         end: 2026-09-08T15:30:00Z
+      mechanism: ""
     - id: inc-0003
       title: Ledger unavailable
       fault:
@@ -289,6 +291,7 @@ spec:
       window:
         start: 2026-09-07T22:00:00Z
         end: 2026-09-07T22:30:00Z
+      mechanism: ""
     - id: inc-0004
       title: Scheme network degraded
       fault:
@@ -299,6 +302,7 @@ spec:
       window:
         start: 2026-09-08T09:00:00Z
         end: 2026-09-08T10:00:00Z
+      mechanism: ""
   degradations:
     - kind: drop_edges
       fraction: 0.2
@@ -325,3 +329,15 @@ spec:
       days: 0
       hours: -10
       note: The incident window was UTC, got read as local time, and was converted to UTC again
+  backtest:
+    max_ratio: 3
+    ranking_top_n: 3
+    min_incidents: 4
+    required_mechanisms:
+      - partial
+      - shared_infrastructure
+      - total
+      - boundary
+    declared_at: 2026-10-08T13:30:00Z
+    declared_by: toy-gateway world spec
+    rationale: Within 3x and the right worst-hit merchants is enough to triage a change; a missed merchant is never acceptable because that is the under-modelling the backtest exists to find.

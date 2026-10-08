@@ -1,40 +1,35 @@
 #!/usr/bin/env bash
-# Run blast-radius over a bundle and compare with the truth, for every
-# incident, on the answer key (registers/) and on the degraded copy
-# (observed/). Needs a blast-radius checkout: $BLAST_RADIUS or ../blast-radius.
-# Exits non-zero only when a step fails to run; the verdicts are findings.
+# Run blast-radius's backtest harness over a bundle, on the answer key
+# (registers/) and on the degraded copy (observed/). Each side carries the
+# harness's inputs beside its registers: incidents.json (the truth as
+# `actual`) and backtest_tolerance.json (declared in the world spec).
+# Needs a blast-radius checkout at the pinned commit
+# (export/schema/blastradius/PIN): $BLAST_RADIUS or ../blast-radius.
 #
 #   scripts/backtest.sh [bundle-dir]
-set -euo pipefail
+#
+# The harness exits 0 on pass, 1 on fail, 2 when it cannot run. A fail is a
+# finding about the estimator (DESIGN.md, First findings) and is reported,
+# not an error; only exit 2 fails this script. --dry-run keeps the harness
+# from writing backtest_result.json into the bundle: that file belongs to
+# the consumer, and a bundle is immutable.
+set -uo pipefail
 bundle=${1:-bundles/toy-gateway}
 br=${BLAST_RADIUS:-../blast-radius}
-if [ ! -f "$br/core/exposure_cli.py" ]; then
-  echo "blast-radius not found at $br (set BLAST_RADIUS)" >&2
+if [ ! -f "$br/core/backtest_cli.py" ]; then
+  echo "blast-radius with core/backtest_cli.py not found at $br (set BLAST_RADIUS)" >&2
   exit 2
 fi
-metric=$(python3 -c "import yaml,sys; print(yaml.safe_load(open('$bundle/world.yaml'))['spec']['metric'])" 2>/dev/null \
-  || grep -m1 '^  metric:' "$bundle/world.yaml" | awk '{print $2}')
+case "$bundle" in /*) abs=$bundle ;; *) abs=$PWD/$bundle ;; esac
 status=0
-for inc in "$bundle"/incidents/*.json; do
-  id=$(basename "$inc" .json)
-  for regs in registers observed; do
-    # observed/ carries its own (possibly shifted) incident record: the
-    # engine under test only ever sees observed/.
-    src=$inc
-    [ "$regs" = observed ] && src="$bundle/observed/incidents/$id.json"
-    service=$(python3 -c "import json; print(json.load(open('$src'))['service'])")
-    from=$(python3 -c "import json; print(json.load(open('$src'))['window']['start'])")
-    to=$(python3 -c "import json; print(json.load(open('$src'))['window']['end'])")
-    if [ -z "$service" ]; then
-      echo "$id on $regs: fault is beyond the observer's registers; skipped"
-      continue
-    fi
-    out=$(mktemp)
-    (cd "$br" && python3 -m core.exposure_cli "$OLDPWD/$bundle/$regs" --service "$service" \
-        --from "$from" --to "$to" --metric "$metric" --json) > "$out"
-    echo "── $regs ──────────────────────────────────────────────"
-    python3 scripts/compare.py "$bundle" "$id" "$out" || status=1
-    rm -f "$out"
-  done
+for side in registers observed; do
+  echo "══ $side ═══════════════════════════════════════════════════"
+  (cd "$br" && python3 -m core.backtest_cli "$abs/$side" --dry-run)
+  rc=$?
+  case $rc in
+    0) echo "→ $side: harness PASSED" ;;
+    1) echo "→ $side: harness FAILED the declared tolerance (a finding, see above)" ;;
+    *) echo "→ $side: harness could not run (exit $rc)" >&2; status=1 ;;
+  esac
 done
 exit $status

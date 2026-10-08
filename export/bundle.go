@@ -80,6 +80,33 @@ func Write(run *gen.Run, dir string, force bool) error {
 	if err := writeRegisters(filepath.Join(dir, "observed"), observed); err != nil {
 		return err
 	}
+	// The consumer's harness inputs, beside the registers on both sides:
+	// incidents.json with the truth as `actual`, and the tolerance the world
+	// declared. Validated like the registers.
+	key, obs := Harness(run, incidents, obsIncidents)
+	for _, h := range []struct {
+		side string
+		rows []HarnessIncident
+	}{{"registers", key}, {"observed", obs}} {
+		side, rows := h.side, h.rows
+		if rows == nil {
+			rows = []HarnessIncident{}
+		}
+		if err := ValidateDoc("incidents.json", rows); err != nil {
+			return fmt.Errorf("%s: %w", side, err)
+		}
+		if err := writeRows(filepath.Join(dir, side, "incidents.json"), rows); err != nil {
+			return err
+		}
+		if run.World.Backtest != nil {
+			if err := ValidateDoc("backtest_tolerance.json", run.World.Backtest); err != nil {
+				return err
+			}
+			if err := writeJSON(filepath.Join(dir, side, "backtest_tolerance.json"), run.World.Backtest); err != nil {
+				return err
+			}
+		}
+	}
 	if err := writeJSON(filepath.Join(dir, "observed", "degradations.json"), applied); err != nil {
 		return err
 	}

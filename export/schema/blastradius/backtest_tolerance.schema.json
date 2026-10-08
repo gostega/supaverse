@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/backtest_tolerance.schema.json",
+  "title": "Backtest tolerance (declared before the run)",
+  "description": "The pass criterion for the backtest. Write this BEFORE running the harness and commit it; a tolerance chosen after seeing the numbers is a rationalisation. `declared_by` and `declared_at` exist so the sequence is auditable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["max_ratio", "declared_at", "declared_by"],
+  "properties": {
+    "max_ratio": {
+      "type": "number",
+      "minimum": 1,
+      "description": "Predicted total and actual total must be within this factor of each other, in either direction. 10 is 'right order of magnitude'; 2-3 is a working model."
+    },
+    "ranking_top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 3,
+      "description": "The set of the top N units by predicted exposure must equal the top N by actual loss."
+    },
+    "min_incidents": { "type": "integer", "minimum": 1, "default": 1 },
+    "required_mechanisms": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Every listed mechanism must be exercised by at least one incident. DESIGN.md recommends single_hop, partial and shared_infrastructure."
+    },
+    "declared_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+    "declared_by": { "type": "string" },
+    "rationale": { "type": "string" }
+  }
+}
