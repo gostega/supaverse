@@ -6,45 +6,82 @@ bundles. A bundle is a directory:
 
 ```
 <bundle>/
-  world.yaml       spec + seed + supaverse version + fidelity map + time mode
+  world.yaml       supaverse version, seed, observer, depth, fidelity map, time mode,
+                   and the full normalised spec
   registers/       blast-radius-shaped registers for the chosen observer and depth
   observed/        the same registers, deliberately degraded, with every
-                   degradation recorded in observed/degradations.json
-  incidents/       one file per incident: what was injected, UTC window, scope
-  truth/           per-party actual outcomes per incident (JSONL to start)
+                   degradation recorded in observed/degradations.json, and
+                   observed/incidents/ with the incident records as the
+                   organisation would have them (a shifted window, say)
+  incidents/       one file per incident: what was injected, UTC window, the
+                   register id of the service to query, the impairment reached
+  truth/           log.jsonl and one <incident>.summary.json per incident
 ```
 
 ## Rules
 
 - **Immutable once written.** A bundle is identified by its world seed,
   supaverse version and fidelity map. Regenerating with the same three gives
-  byte-identical `registers/` and `incidents/`; `truth/` is identical for
-  level 0 and may differ for emulated runs (the infrastructure is real).
-- **Small bundles are committed** as fixtures. Large ones are rebuilt in CI
-  from the pinned supaverse version and seed.
+  byte-identical `registers/`, `observed/` and `incidents/`; `truth/` is
+  identical for level 0 and may differ for emulated runs (the infrastructure
+  is real). `supaverse bundle` refuses a non-empty directory without
+  `--force`.
+- **Small bundles are committed** as fixtures (`bundles/`), and the test
+  suite regenerates and compares them. Large ones are rebuilt in CI from the
+  pinned supaverse version and seed, never committed. When a bundle is first
+  too big: gzip `truth/log.jsonl` (`.jsonl.gz`) and shard it per party, in
+  that order, and record the choice here.
 - **`registers/` follows blast-radius's schemas** (`schema/*.schema.json` in
-  that repo) and the export is validated against them before the bundle is
-  written. The observer and depth are recorded in `world.yaml`.
+  that repo, vendored and pinned in `export/schema/blastradius/`) and both
+  `registers/` and `observed/` are validated against them before the bundle
+  is written. Register files are JSON arrays with one row per line.
 - **`observed/` is the test input; `registers/` is the answer key.** The engine
-  under test only ever sees `observed/`. Degradations are things real
-  organisations have: missing edges, usage rows that are provisioned-only,
-  skewed `last_verified_at`, volume buckets with the wrong scope, a
-  timezone-shifted incident window. Each is named and parameterised so a
+  under test only ever sees `observed/`, including `observed/incidents/`.
+  Degradations are things real organisations have: missing edges
+  (`drop_edges`), edges whose impact factor was never measured
+  (`impact_unknown`), usage rows that are provisioned-only
+  (`provisioned_only`), skewed `last_verified_at` (`skew_last_verified`),
+  volume buckets with the wrong scope (`wrong_scope`), a timezone-shifted
+  incident window (`shift_incident`). Each is named and parameterised in the
+  spec, and `degradations.json` records exactly what each one changed, so a
   score can be plotted against it.
+- **Register ids** are the observer's own system ids, bare; a system beyond
+  the observer's boundary is `<party>.<system>`, exported as an external
+  boundary node with no outgoing edges.
+- **The answer key is still an estimate's input, not its output.** The values
+  in `registers/` are the world's mechanics (an edge's true loss fraction, a
+  party's failover share); nothing in `registers/` is computed the way the
+  consumer computes it (ADR 0003).
 - **All timestamps UTC**, with an explicit offset, in every file.
 - **No real endpoints, BINs, or identifiers** anywhere in a bundle.
 
-## Truth log (first cut)
+## Truth log
 
-One JSONL line per intent:
+`truth/log.jsonl`, one record per line:
 
 ```json
-{"t":"2026-09-08T03:21:07Z","party":"m-0017","actor":"u-48213","kind":"purchase",
- "value":2499,"metric":"settled_value_minor_units","outcome":"failed",
- "attempts":3,"gave_up":true,"incident":"inc-0003"}
+{"t":"2026-09-07T22:00:00Z","party":"m-0000","kind":"card-payments",
+ "metric":"attempted_value_minor_units","count":64,"value":217552,
+ "outcome":"failed","attempts":192,"gave_up":true,"incident":"inc-0003"}
 ```
 
-Per-incident truth is derived from this log by the exporter and also written
-as a summary (`truth/<incident>.summary.json`: per-party lost value, failed
-count, by depth from the observer) so a consumer does not have to replay the
-log to score itself.
+- `t` is the hour bucket (level 0) or the intent time (level 1+).
+- `kind` is the product; `metric` names the unit of `value`.
+- `count` is how many intents the record covers. At **level 0** one record
+  aggregates one party's intents for one product in one hour, per outcome,
+  and there is no `actor`. From **level 1** every record is one intent with
+  `count` 1 and an `actor`.
+- `outcome` is `ok`, `failed` (every attempt failed and the party gave up;
+  `gave_up` true) or `recovered` (failed here, completed through the party's
+  fallback). `attempts` counts every attempt made for those intents, retries
+  included. `incident` names the incident whose window the record falls in.
+
+## Truth summary
+
+`truth/<incident>.summary.json` is derived from the log by the exporter and
+the two must agree. It carries the incident's window and time mode, the
+`impairment` the fault reached (system reference → fraction of its requests
+failing), a `by_depth` roll-up (parties, affected parties, lost value by
+metric) and one entry per party and product with `intended_value` inside the
+window, `lost_value`, `recovered_value`, `attempts` and `failed`. A consumer
+scores itself against `lost_value` per party without replaying the log.
