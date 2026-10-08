@@ -12,19 +12,26 @@ product.
 
 ## Status
 
-Proposal only. Nothing is built. The kickoff session should read the design,
-challenge it, decide the open questions, and start the MVP.
+Kickoff done (2026-10-08). The level-0 generator, the bundle exporter and the
+toy world exist and are tested; a bundle has been read and scored by
+blast-radius (`DESIGN.md` → *First findings*). The emulator (levels 1+) does
+not exist; ADR 0006 records how it should be built.
 
 ## Read in this order
 
-1. `DESIGN.md` — the idea, the decisions and their reasoning, the fidelity
-   levels, the MVP, the open questions.
-2. `docs/bundle.md` — the fixture contract with consumers. blast-radius reads
+1. `DESIGN.md` — the idea, the decisions, the fidelity levels, the MVP and
+   where it stands, the first findings, what is still open.
+2. `docs/adr/` — the decisions a fresh agent would otherwise relitigate.
+3. `docs/prior-art.md` — what k6, Locust, Gatling, wrk2, Toxiproxy, Synthea,
+   TPC-H, FoundationDB and others already learned, with their issue numbers,
+   and what this repo did about each.
+4. `docs/bundle.md` — the fixture contract with consumers. blast-radius reads
    bundles and nothing else from here.
-3. Siblings: [blast-radius](https://github.com/gostega/blast-radius)
-   (`docs/DESIGN.md`, `schema/`) is what bundles must satisfy;
-   [netlab](https://github.com/gostega/netlab) is the pattern for faults
-   (stop, cut, set) and may host the infrastructure ring.
+5. Siblings: [blast-radius](https://github.com/gostega/blast-radius)
+   (`docs/DESIGN.md`, `schema/`, pinned in `export/schema/blastradius/PIN`) is
+   what bundles must satisfy; [netlab](https://github.com/gostega/netlab) is
+   the pattern for faults (stop, cut, set) and may host the infrastructure
+   ring.
 
 ## Rules that should not drift
 
@@ -32,19 +39,57 @@ challenge it, decide the open questions, and start the MVP.
   world spec and seed. They live in this repo together and are compared in CI.
 - **A party's interface is identical at every fidelity level.** A consumer of
   a party cannot tell what level it runs at.
-- **Deterministic intentions.** Every random stream is seeded from
-  `(world seed, party id, actor id)`. Outcomes may differ; intentions never do.
+- **Deterministic intentions** (ADR 0004). Every random stream is
+  `gen.NewStream(seed, labels...)`, one per party per attribute. No unsorted
+  map iteration reaches a draw or a file. The golden stream test and the
+  committed bundle are the proof; a change to generation bumps
+  `internal/version` and regenerates `bundles/`.
+- **Truth comes from the world's mechanics**, never from the estimator's
+  formula (ADR 0003). `registers/` is the answer key and still yields a wrong
+  estimate where the estimator's model is weaker than the world's; that gap
+  is the product.
 - **Actors are data, not goroutines.** A scheduler pops due actors; a bounded
-  worker pool does their I/O.
+  worker pool does their I/O; late intents are logged, never silently
+  delayed (ADR 0006).
 - **The emulator is the oracle.** No truth log, no fixture.
-- **All timestamps UTC** with an explicit offset.
+- **All timestamps UTC** with an explicit offset. The spec rejects local
+  offsets; curves are aligned by `utc_offset_hours`, never by shifting a
+  timestamp.
 - **Nothing real.** No real endpoints, BINs, card numbers, names of real
-  organisations in any spec or bundle. Cards come from reserved test ranges.
+  organisations in any spec or bundle. `supaverse check` lints hosts, URLs,
+  IPs and card-shaped digit runs; real names are a review rule.
 - **Add a fidelity level only when a backtest shows the one below is missing
   something.**
 
-## Conventions (proposed, confirm at kickoff)
+## Layout
 
-- Go, module `github.com/gostega/supaverse`; errors over panics; scoped commit
-  subjects (`gen: …`, `emu: …`, `spec: …`, `export: …`, `docs: …`).
+```
+spec/        types, strict loader, validator; spec/worlds/toy-gateway.yaml
+gen/         level 0: streams (rng.go), fault propagation (propagate.go), generation and truth (gen.go)
+truth/       the record and summary formats
+export/      registers in blast-radius's shape, degradations, schema validation, bundle writer
+cmd/supaverse/   check | bundle
+bundles/     committed fixture bundle(s); tests regenerate and compare bytes
+scripts/     backtest.sh, compare.py (consumer check; the real harness is blast-radius's)
+docs/        bundle.md, prior-art.md, adr/
+```
+
+## Commands
+
+```bash
+make test                  # go vet, go test ./... (includes the committed-bundle byte check)
+make check                 # supaverse check on every example world
+make bundles               # regenerate bundles/ after a deliberate generation change + version bump
+make backtest              # blast-radius over bundles/toy-gateway, estimate vs truth (needs ../blast-radius)
+go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/w --seed 42
+```
+
+## Conventions
+
+- Go, module `github.com/gostega/supaverse`; errors over panics; the only
+  dependencies are `gopkg.in/yaml.v3` and `santhosh-tekuri/jsonschema/v6`.
+- Scoped commit subjects: `spec: …`, `gen: …`, `export: …`, `truth: …`,
+  `docs: …`, `ci: …`.
 - Commit locally; never push unasked. Stage explicit paths.
+- A decision worth relitigating gets an ADR; a product worth learning from
+  gets a paragraph in `docs/prior-art.md` with the issue number.

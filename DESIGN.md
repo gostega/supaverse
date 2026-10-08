@@ -1,8 +1,10 @@
 # supaverse — design notes
 
-Status: proposal, nothing built. This is the handoff for the kickoff session.
-It records the idea as discussed on 2026-10-08 and the decisions that seemed
-right at the time; the kickoff should challenge each one before building.
+Status: MVP step 1–3 built at the kickoff (2026-10-08): spec, level-0
+generator, truth, bundle export, and a first blast-radius run over the toy
+bundle (see *First findings*). Decisions taken at the kickoff are ADRs in
+`docs/adr/`; the prior-art survey that shaped them is `docs/prior-art.md`.
+Sections below marked *decided* point at the ADR.
 
 ## What this is
 
@@ -140,14 +142,23 @@ not a fixture.
 Reuse netlab's ideas where they fit: stop a system, cut a link, set a fault.
 Add what a payments world needs and netlab does not have:
 
-- a **proxy between parties** that injects latency, error rate and partial
-  loss, so `impact_factor`-style partial failures are real rather than
-  configured;
+- a **proxy between parties** that injects latency, jitter, bandwidth limits,
+  resets and timeouts, with a probability per connection. This is
+  Toxiproxy's scope and the prior art says to stop there: with HTTP
+  keep-alive a TCP proxy cannot pick *requests*, so request-level partial
+  failure (`impact_factor`-style) is a property of the **mock systems**, which
+  fail a declared fraction of requests, not of the proxy (ADR 0006);
 - **resource starvation**: a shared component limited or flooded so that it
   starves its other users, which is the failure mode blast-radius's
-  `shared_infrastructure` edges exist for;
+  `shared_infrastructure` edges exist for. It is a fault on the shared
+  *target*, not on a link;
 - **downstream outages**: the scheme or an issuer goes away, to exercise
   exposure that crosses the observer's boundary.
+
+At level 0 the spec already carries all three as `stop`, `degrade` (a
+fraction of the target's requests fail) and `starve` (the target fails for
+everyone, naming who flooded it), and the generator propagates them through
+the dependency graph (`gen/propagate.go`).
 
 **netlab can host the infrastructure ring.** The observer's own services run as
 a netlab scenario; supaverse supplies the population around it. Both projects
@@ -155,10 +166,16 @@ stay themselves.
 
 ## Hazards
 
-**Card numbers and credentials.** Emulated issuers mint cards only from
-reserved test ranges, Luhn-valid but unmistakably synthetic. No real BINs. No
-real endpoints anywhere in a world spec; a spec that names a real host is
-invalid.
+**Card numbers and credentials.** There is no ISO-reserved test BIN range
+(docs/prior-art.md); every gateway publishes its own sandbox PANs, and Adyen
+requires self-generated ranges to use valid brand BINs. So: emulated issuers
+mint Luhn-valid PANs from a small configurable set of *published sandbox*
+BINs (Stripe's `424242`/`400000`, the `411111` convention, Mastercard's
+sandbox prefixes), encode the intended outcome in the number the way Stripe
+does, and the mock issuer is the only thing that ever authorises them, so a
+real system rejects them by construction. No real endpoints anywhere in a
+world spec; `supaverse check` rejects URLs, hostnames, IPs and card-shaped
+digit runs.
 
 **It will try to eat years.** Every fidelity level is a project. Add a level
 only when a backtest shows the level below is missing something, never because
@@ -171,40 +188,86 @@ happen in real time. Record the time mode in every bundle.
 **The generator and emulator will drift** unless the projection and
 generator-vs-emulator comparisons run in CI from the start.
 
-## Repository shape (proposed)
+**Determinism leaks through small doors.** Synthea reproduced different ids
+for one seed by iterating a hash set; simulation frameworks leak through
+transitive dependencies that read the wall clock. The rules that close those
+doors are ADR 0004 and are checked by tests, not by memory.
+
+## Repository shape
 
 ```
-spec/          world spec schema, persona templates, example worlds
-gen/           the statistical generator (level 0)
-emu/           the emulator: scheduler, actors, workers, sharding
-parties/       party kinds and their fidelity-level implementations
-faults/        injection: proxy, starvation, stop/cut
-truth/         intent/outcome logging and the truth log format
-export/        bundle writer: observer + depth → registers, observed, incidents, truth
-docs/          bundle.md (the fixture contract), design, ADRs
+spec/            world spec types, strict loader, validator; spec/worlds/ the example worlds
+gen/             the statistical generator (level 0): streams, propagation, truth
+truth/           intent/outcome records and the summary format
+export/          bundle writer: observer + depth -> registers, observed, incidents, truth;
+                 export/schema/blastradius/ the consumer's schemas, vendored and pinned
+cmd/supaverse/   the CLI: check, bundle
+bundles/         committed fixture bundles (the toy world); regenerated and compared by tests
+scripts/         backtest.sh and compare.py: run blast-radius over a bundle, print estimate vs truth
+docs/            bundle.md (the fixture contract), prior-art.md, adr/
+emu/ parties/ faults/   not yet: levels 1+ (ADR 0006 records the architecture)
 ```
 
 ## MVP (the smallest version that earns its keep)
 
-1. World spec + seed + level-0 generator. blast-radius needs this regardless.
+1. World spec + seed + level-0 generator. **Done.**
 2. Level 1 only: ~50 merchant traffic sources against a toy gateway of ~6
-   services, stubbed downstreams.
-3. Truth logging, one or two faults, bundle export.
-4. A blast-radius backtest run against that bundle, with its score.
+   services, stubbed downstreams. **Next.** The toy gateway exists as data
+   (ADR 0005); the emulator does not.
+3. Truth logging, faults, bundle export. **Done at level 0**: four faults,
+   log and summaries, a bundle that validates against blast-radius's schemas.
+4. A blast-radius backtest run against that bundle, with its score. **Run**
+   (`make backtest`); the score lives in blast-radius's harness once that
+   exists. First results below.
 
 Levels 2–4, personas with balances, banks and the scheme all come after the
 loop world → bundle → backtest → score works end to end.
 
-## Open questions for the kickoff
+## First findings (toy world, seed 20261008, blast-radius 519fd88)
 
-- Spec format: YAML like netlab's scenario, or something with a real schema
-  from day one (CUE, JSON Schema over YAML)?
-- Where does the toy gateway live — here, as a reference observer, or in its
-  own repo as a netlab scenario?
-- How much of a party's contract (what it does when its provider fails) is in
-  the spec versus the persona?
-- Truth log format: JSONL is simplest; Parquet if volumes get large. Decide
-  when the first bundle is too big to commit.
-- Should the generator be Go too, or Python next to blast-radius's engine?
-  Same-repo-as-emulator argues Go; the projection test is easier if both
-  engines share types.
+Estimate over the perfect registers against truth, by incident:
+
+| Incident | Mechanism | Truth lost | Estimate | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| inc-0001 auth stop | soft edge 0.65, retries | 6.7M | 20.4M | 3.1× |
+| inc-0002 cache starved | shared_infrastructure | 32.9M | 64M | 2.0× |
+| inc-0003 ledger stop | hard chain (control) | 22.6M | 22.6M | 1.00× |
+| inc-0004 scheme degraded 30% | beyond boundary, partial | 0.8M | 62.9M | 76× |
+
+- The control case reproduces exactly, which is the bar blast-radius's design
+  sets before anything else it says is trusted.
+- The estimator has no notion of **retries**: a 0.65 edge loses 0.65 of the
+  volume in its model and 0.65^(r+1) in the world's. Whether a usage-row or
+  edge field for retry behaviour belongs in blast-radius is now a question
+  with a number attached.
+- The estimator's query is binary ("service X is impaired"); a **partial
+  severity** has nowhere to go, so a 30 percent degradation scores as total
+  loss. On the degraded registers the same incident scores **zero**, because
+  the dropped edge was the one to the scheme, and the report names 47
+  parties with loss it never saw. That is the cost of a missing edge,
+  measured.
+- Ranking of the worst-hit parties is right in every case where the edge
+  exists (top-3 overlap 3/3), which is the other half of the declared bar.
+
+## Open questions, as decided at the kickoff
+
+- Spec format: YAML, strict typed decoding, validator; JSON Schema export
+  later; not CUE. **ADR 0001.**
+- Where the toy gateway lives: here, as data in the world spec; as a netlab
+  scenario when a level needs it to run. **ADR 0005.**
+- Contract versus persona: contract is structure (who, what, fallback),
+  persona is rates. **ADR 0005.**
+- Truth log format: JSONL, aggregated per party-product-hour at level 0;
+  gzip and per-party sharding when a bundle is first too big. **ADR 0003.**
+- Generator language: Go, same module as the emulator. **ADR 0002.**
+
+Still open:
+
+- Concurrent incidents: the generator does not yet attribute a loss between
+  two overlapping windows; the spec forbids overlap until it does.
+- Depth 2: consumers as parties (level 2) are what make "customers of
+  customers" a real query; today every generated party is depth 1.
+- Where the volume register comes from in a real organisation: *attempted*
+  value (what this bundle writes) or *settled* (which an outage reduces, so a
+  retrospective estimate built on it under-counts). The toy world's metric is
+  named `attempted_value_minor_units` to keep the choice visible.

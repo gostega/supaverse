@@ -13,5 +13,39 @@ The first consumer is [blast-radius](https://github.com/gostega/blast-radius),
 which needs worlds with known ground truth to test its exposure model against.
 The contract between them is the [world bundle](docs/bundle.md).
 
-Status: design proposal, nothing built. Start with `DESIGN.md`, then
+## Try it
+
+```bash
+make test
+go run ./cmd/supaverse check  spec/worlds/toy-gateway.yaml
+go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/toy --seed 42
+ls /tmp/toy            # world.yaml registers/ observed/ incidents/ truth/
+make backtest          # with ../blast-radius checked out: estimate vs truth per incident
+```
+
+## What exists
+
+- `spec/` — the world spec: parties, systems, dependencies with a true loss
+  fraction, products, a severity framework, generated populations with
+  persona mixes and failover contracts, incidents, degradations. Strict
+  decoding, a validator that reports every problem, a lint for anything real.
+- `gen/` — the level-0 engine. Hash-derived per-attribute random streams,
+  fault propagation through the dependency graph with compounding paths,
+  retries and failover, hourly volume per party, and the truth per incident.
+- `truth/` — the JSONL record and the per-incident summary.
+- `export/` — registers in blast-radius's shape, validated against its
+  vendored schemas; a degraded `observed/` copy with every degradation
+  recorded; incidents; truth. Byte-stable by construction.
+- `bundles/toy-gateway/` — the committed fixture: fifty merchants, a six-
+  service gateway, four incidents. Regenerated and compared by the tests.
+- `scripts/backtest.sh` — runs blast-radius over a bundle and prints its
+  estimate against the truth for every incident, on the answer key and on
+  the degraded registers.
+
+## What does not exist yet
+
+The emulator (fidelity levels 1–4), the proxy and the mock systems. ADR 0006
+records how prior art says to build them.
+
+Start with `DESIGN.md`, then `docs/adr/`, `docs/prior-art.md` and
 `docs/bundle.md`. `AGENTS.md` is the agent handoff.
