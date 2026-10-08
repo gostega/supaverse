@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/common.schema.json",
+  "title": "Shared definitions",
+  "$defs": {
+    "source": {
+      "type": "string",
+      "enum": [
+        "adapter_query",
+        "config_flag",
+        "observed_traffic",
+        "document",
+        "interview",
+        "model_inference",
+        "manual"
+      ],
+      "description": "Provenance of the row. Never omit. 'model_inference' means an agent proposed this and a human accepted it during bootstrap - it is the weakest source and must be visible in output."
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["observed", "provisioned", "asserted", "inferred"],
+      "description": "Strength of the evidence, NOT its freshness. 'observed' means real traffic was seen. 'provisioned' means the entity is configured for it but use is unconfirmed - a config-flag row is fresh and weak at the same time, which is why freshness alone is a misleading quality signal. 'asserted' means a human stated it. 'inferred' means derived or guessed."
+    },
+    "utc_timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "MUST be UTC. Duration is a direct multiplier in retrospective mode, so a timezone error produces a confidently wrong figure rather than a subtly wrong one. Render local only at display time."
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/exposure_unit_volume.schema.json",
+  "title": "Exposure unit volume",
+  "description": "Volume per customer, time-bucketed so exposure can be expressed as a rate. The metric is pluggable - do not assume currency. An organisation that can only count requests should still get a usable answer, clearly denominated in requests.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["exposure_unit_id", "metric", "value", "period_start", "period_end"],
+    "properties": {
+      "exposure_unit_id": { "type": "string" },
+      "metric": {
+        "type": "string",
+        "description": "Identifier of the volume metric, e.g. 'settled_value_minor_units', 'transaction_count', 'request_count'. Declared once in config with a display label and unit; never inferred from the value."
+      },
+      "value": { "type": "number", "minimum": 0 },
+      "period_start": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+      "period_end": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+      "scope": {
+        "type": "string",
+        "enum": ["owned", "not_owned", "unknown"],
+        "default": "unknown",
+        "description": "Whether this volume is within the organisation's own control and recoverable by its own action. Where an org processes volume it does not own, mixing both into one total produces figures that get misread as company-wide. Flag rather than silently exclude, so the distinction stays visible in output."
+      },
+      "source": { "$ref": "common.schema.json#/$defs/source" }
+    }
+  }
+}

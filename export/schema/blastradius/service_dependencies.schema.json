@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/service_dependencies.schema.json",
+  "title": "Service dependency graph",
+  "description": "Directed edges: service_id depends on depends_on_id. The dependency map as data rather than a picture, so it can be walked transitively. Cycles are permitted and must not hang traversal.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["service_id", "depends_on_id"],
+    "properties": {
+      "service_id": {
+        "type": "string",
+        "description": "The dependent. Fails when depends_on_id fails."
+      },
+      "depends_on_id": {
+        "type": "string",
+        "description": "The dependency. Must not be a service with is_external_boundary=true as its own service_id anywhere."
+      },
+      "kind": {
+        "type": "string",
+        "enum": ["service_call", "auth", "data", "shared_infrastructure", "unknown"],
+        "default": "unknown",
+        "description": "'shared_infrastructure' is load-bearing: it models resource-exhaustion coupling, where one workload starves others sharing a datastore or queue without ever calling them. Those incidents are invisible to a graph containing only service_call edges."
+      },
+      "impact_factor": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "default": 1.0,
+        "description": "Fraction of the dependent's volume at risk when this dependency fails. Real outages are frequently partial - retries and fallback paths mean a broken dependency may cut traffic by a fraction rather than entirely. Default 1.0 assumes total loss; lower it only with evidence, and record that evidence in notes."
+      },
+      "source": { "$ref": "common.schema.json#/$defs/source" },
+      "confidence": { "$ref": "common.schema.json#/$defs/confidence" },
+      "last_verified_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+      "notes": { "type": "string" }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/services.schema.json",
+  "title": "Service registry",
+  "description": "Things that can fail independently. Includes shared infrastructure and external dependencies, not only deployable services. criticality_tier is NOT stored here - it is derived from critical_processes plus the dependency graph.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name"],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]*$",
+        "description": "Stable identifier. Must not change once referenced by other registers."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Human-readable name as the organisation actually says it."
+      },
+      "category": {
+        "type": "string",
+        "enum": [
+          "application",
+          "api",
+          "worker",
+          "datastore",
+          "queue",
+          "infrastructure",
+          "third_party",
+          "unknown"
+        ],
+        "default": "unknown"
+      },
+      "is_external_boundary": {
+        "type": "boolean",
+        "default": false,
+        "description": "True for nodes at the edge of the organisation's control: third-party APIs, upstream providers, another business unit's platform. Boundary nodes MUST have no outgoing dependency edges. They exist so traversals can reach them and report that exposure extends beyond the modelled scope, rather than terminating early and understating it."
+      },
+      "owner": {
+        "type": "string",
+        "description": "Team or individual accountable. Optional but valuable - the traversal output is only actionable if someone can be told."
+      },
+      "source": {
+        "$ref": "common.schema.json#/$defs/source"
+      },
+      "notes": { "type": "string" }
+    }
+  }
+}

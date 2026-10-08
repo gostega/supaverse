@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/blast-radius/schema/critical_processes.schema.json",
+  "title": "Critical processes (imported severity framework)",
+  "description": "The organisation's EXISTING severity framework, imported rather than reinvented. These are the leaf nodes that make tier derivation work: a service's derived tier is the most critical tier among the processes that transitively depend on it. Importing an existing framework is what makes derived-tier output legible internally - a parallel invented scheme just creates arguments about which is authoritative.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name", "stated_tier", "depends_on"],
+    "properties": {
+      "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+      "name": {
+        "type": "string",
+        "description": "The process as the severity framework names it. Keep the original wording so the mapping back is obvious."
+      },
+      "stated_tier": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Tier as the framework assigns it. 1 is most critical. Lower number = more critical, so derivation takes the MINIMUM across dependent processes."
+      },
+      "depends_on": {
+        "type": "array",
+        "items": { "type": "string" },
+        "minItems": 1,
+        "description": "Service ids this process requires. Usually the direct entry points only - the traversal finds the rest."
+      },
+      "framework_reference": {
+        "type": "string",
+        "description": "Where this came from, e.g. the document name and section. Makes the derived-vs-stated diff defensible when shown to the framework's owners."
+      },
+      "source": { "$ref": "common.schema.json#/$defs/source" }
+    }
+  }
+}
