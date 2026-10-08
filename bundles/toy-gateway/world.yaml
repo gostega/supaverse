@@ -1,4 +1,4 @@
-supaverse_version: 0.1.0
+supaverse_version: 0.1.1
 seed: 20261008
 observer: gateway
 depth: 1
@@ -264,7 +264,7 @@ spec:
       fault:
         kind: stop
         target: gateway/auth
-        severity: 1
+        severity: 0
         by: ""
       window:
         start: 2026-09-08T03:20:00Z
@@ -274,7 +274,7 @@ spec:
       fault:
         kind: starve
         target: gateway/shared-cache
-        severity: 1
+        severity: 0
         by: gateway/reporting
       window:
         start: 2026-09-08T14:00:00Z
@@ -284,7 +284,7 @@ spec:
       fault:
         kind: stop
         target: gateway/ledger
-        severity: 1
+        severity: 0
         by: ""
       window:
         start: 2026-09-07T22:00:00Z
@@ -323,5 +323,5 @@ spec:
     - kind: shift_incident
       fraction: 0
       days: 0
-      hours: 10
-      note: The incident window was recorded in local time and labelled UTC
+      hours: -10
+      note: The incident window was UTC, got read as local time, and was converted to UTC again

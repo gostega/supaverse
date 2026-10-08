@@ -65,6 +65,9 @@ func (w *World) Normalize() {
 	}
 	for i := range w.Parties {
 		p := &w.Parties[i]
+		if p.Name == "" {
+			p.Name = p.ID
+		}
 		for j := range p.Dependencies {
 			d := &p.Dependencies[j]
 			d.From = Qualify(p.ID, d.From)
@@ -115,7 +118,7 @@ func (w *World) Normalize() {
 		if f.Kind == "" {
 			f.Kind = FaultStop
 		}
-		if f.Severity == 0 {
+		if f.Kind == FaultDegrade && f.Severity == 0 {
 			f.Severity = 1
 		}
 		if f.Target != "" && !strings.Contains(f.Target, "/") && w.Observer != "" {

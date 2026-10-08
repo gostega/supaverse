@@ -44,6 +44,8 @@ type Run struct {
 	Units   []Unit
 	Truth   []truth.Summary
 	Records []truth.Record
+
+	impairments map[string]map[string]float64
 }
 
 // Generate runs the level-0 engine for a world with a seed.
@@ -213,65 +215,127 @@ func lossShare(p float64, retries int, fb *spec.Fallback) (lost, recovered, atte
 	return final, 0, attempts
 }
 
-// hourOutcome is the split of one unit-product-hour under an incident.
-// affectedCount and affectedValue are the intents that fell inside the
-// window; every loss figure is a share of those, rounded once, so a total
-// failure loses exactly what was intended and never a rounding error more.
+// hourOutcome is the split of one unit-product-hour under one incident.
+// affectedCount and affectedValue are the intents that fell inside that
+// incident's window; every loss figure is a share of those, rounded once, so
+// a total failure loses exactly what was intended and never a rounding error
+// more.
 type hourOutcome struct {
-	okCount, failedCount, recoveredCount int
-	okValue, failedValue, recoveredValue float64
-	affectedCount                        int
-	affectedValue                        float64
-	attempts                             int
+	failedCount, recoveredCount int
+	failedValue, recoveredValue float64
+	affectedCount               int
+	affectedValue               float64
+	extraAttempts               int // retries beyond the first attempt
 }
 
-func (r *Run) split(u Unit, pid string, b int, inc *spec.Incident, impair map[string]float64) hourOutcome {
+// hourSplits divides one unit-product-hour among the incidents touching it
+// (spec order, same order as incidentsAt) and returns each one's outcome.
+// The hour's intents are allocated to the incidents and to the untouched
+// remainder jointly, by largest remainder, so the parts never exceed the
+// whole however many incidents share the hour; the summary and the log both
+// read these same parts and therefore agree.
+func (r *Run) hourSplits(u Unit, pid string, b int, incs []*spec.Incident) []hourOutcome {
 	n, v := u.Attempts[pid][b], u.Volume[pid][b]
-	out := hourOutcome{okCount: n, okValue: v, attempts: n}
-	if inc == nil || n == 0 {
+	out := make([]hourOutcome, len(incs))
+	if n == 0 || len(incs) == 0 {
 		return out
 	}
-	o := inc.Window.Overlap(r.Buckets[b])
-	if o == 0 {
-		return out
+	// Counts: exact shares, floors, then the leftover to the largest
+	// remainders. The last element is the untouched remainder of the hour.
+	exact := make([]float64, len(incs)+1)
+	rest := 1.0
+	for i, inc := range incs {
+		o := inc.Window.Overlap(r.Buckets[b])
+		exact[i] = o * float64(n)
+		rest -= o
 	}
+	exact[len(incs)] = math.Max(rest, 0) * float64(n)
+	counts := make([]int, len(exact))
+	left := n
+	for i, e := range exact {
+		counts[i] = int(math.Floor(e + 1e-9))
+		left -= counts[i]
+	}
+	order := make([]int, len(exact))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, c int) bool {
+		return exact[order[a]]-math.Floor(exact[order[a]]+1e-9) > exact[order[c]]-math.Floor(exact[order[c]]+1e-9)
+	})
+	for k := 0; left > 0; k++ {
+		counts[order[k%len(order)]]++
+		left--
+	}
+	// Values: floor of each part's share so the untouched remainder is never
+	// negative; when nothing in the hour is untouched the residual goes to
+	// the last incident so the parts sum to the hour.
 	unit := v / float64(n)
-	out.affectedCount = int(math.Round(float64(n) * o))
-	out.affectedValue = math.Round(float64(out.affectedCount) * unit)
+	var allocated float64
+	for i := range incs {
+		out[i].affectedCount = counts[i]
+		out[i].affectedValue = math.Floor(float64(counts[i])*unit + 1e-9)
+		allocated += out[i].affectedValue
+	}
+	if counts[len(incs)] == 0 {
+		out[len(incs)-1].affectedValue += v - allocated
+	}
 	prod := productOf(r.World.Party(u.Provider), pid)
-	p := impair[prod.Entry]
-	if p == 0 {
-		return out
-	}
 	persona := r.World.Personas[u.Persona]
-	lost, rec, perIntent := lossShare(p, persona.Retries, u.Fallback)
-	affected := float64(out.affectedCount)
-	out.failedCount = int(math.Round(affected * lost))
-	out.recoveredCount = int(math.Round(affected * rec))
-	out.okCount = n - out.failedCount - out.recoveredCount
-	out.failedValue = math.Round(float64(out.failedCount) * unit)
-	out.recoveredValue = math.Round(float64(out.recoveredCount) * unit)
-	if lost+rec >= 1 { // total loss: no rounding gap between lost and intended
-		out.failedValue = out.affectedValue - out.recoveredValue
+	for i, inc := range incs {
+		h := &out[i]
+		p := r.impairment(inc)[prod.Entry]
+		if p == 0 || h.affectedCount == 0 {
+			continue
+		}
+		lost, rec, perIntent := lossShare(p, persona.Retries, u.Fallback)
+		affected := float64(h.affectedCount)
+		h.failedCount = int(math.Round(affected * lost))
+		h.recoveredCount = int(math.Round(affected * rec))
+		if h.failedCount+h.recoveredCount > h.affectedCount {
+			h.failedCount = h.affectedCount - h.recoveredCount
+		}
+		h.failedValue = math.Round(float64(h.failedCount) * unit)
+		h.recoveredValue = math.Round(float64(h.recoveredCount) * unit)
+		if lost+rec >= 1 { // total loss: no rounding gap between lost and intended
+			h.failedValue = h.affectedValue - h.recoveredValue
+		}
+		if h.failedValue+h.recoveredValue > h.affectedValue {
+			h.failedValue = h.affectedValue - h.recoveredValue
+		}
+		h.extraAttempts = int(math.Round(affected * (perIntent - 1)))
 	}
-	out.okValue = v - out.failedValue - out.recoveredValue
-	out.attempts = n + int(math.Round(affected*(perIntent-1)))
 	return out
 }
 
-// incidentAt returns the incident whose window covers any of the hour, or
-// nil. Validate forbids overlapping windows, so there is at most one.
-func (r *Run) incidentAt(b int) *spec.Incident {
+// impairment memoises Impair per incident.
+func (r *Run) impairment(inc *spec.Incident) map[string]float64 {
+	if r.impairments == nil {
+		r.impairments = map[string]map[string]float64{}
+	}
+	if m, ok := r.impairments[inc.ID]; ok {
+		return m
+	}
+	m := Impair(r.World, inc.Fault)
+	r.impairments[inc.ID] = m
+	return m
+}
+
+// incidentsAt returns every incident whose window touches the hour, in spec
+// order. Validate forbids overlapping windows, so their shares of the hour
+// are disjoint and their losses add.
+func (r *Run) incidentsAt(b int) []*spec.Incident {
+	var out []*spec.Incident
 	for i := range r.World.Incidents {
 		if r.World.Incidents[i].Window.Overlap(r.Buckets[b]) > 0 {
-			return &r.World.Incidents[i]
+			out = append(out, &r.World.Incidents[i])
 		}
 	}
-	return nil
+	return out
 }
 
 func (r *Run) truthFor(inc spec.Incident) {
-	impair := Impair(r.World, inc.Fault)
+	impair := r.impairment(&inc)
 	s := truth.Summary{
 		Incident: inc.ID, Title: inc.Title, Window: [2]time.Time{inc.Window.Start, inc.Window.End},
 		TimeMode: TimeMode, Impairment: impair,
@@ -289,14 +353,21 @@ func (r *Run) truthFor(inc spec.Incident) {
 			prod := productOf(r.World.Party(u.Provider), pid)
 			us := truth.UnitSummary{Party: u.ID, Depth: u.Depth, Product: pid, Metric: prod.Metric}
 			for b := range r.Buckets {
-				if inc.Window.Overlap(r.Buckets[b]) == 0 {
+				incs := r.incidentsAt(b)
+				idx := -1
+				for i, c := range incs {
+					if c.ID == inc.ID {
+						idx = i
+					}
+				}
+				if idx < 0 {
 					continue
 				}
-				h := r.split(u, pid, b, &inc, impair)
+				h := r.hourSplits(u, pid, b, incs)[idx]
 				us.Intended += h.affectedValue
 				us.Lost += h.failedValue
 				us.Recovered += h.recoveredValue
-				us.Attempts += h.affectedCount + (h.attempts - u.Attempts[pid][b])
+				us.Attempts += h.affectedCount + h.extraAttempts
 				us.Failed += h.failedCount
 			}
 			if us.Lost > 0 {
@@ -321,45 +392,43 @@ func (r *Run) truthFor(inc spec.Incident) {
 }
 
 // records writes the level-0 truth log: per unit, product and hour, one
-// record per outcome that occurred.
+// record per outcome that occurred, per incident where one applies.
 func (r *Run) records() []truth.Record {
 	var out []truth.Record
-	impairments := map[string]map[string]float64{}
-	for _, inc := range r.World.Incidents {
-		impairments[inc.ID] = Impair(r.World, inc.Fault)
-	}
 	for b, t := range r.Buckets {
-		inc := r.incidentAt(b)
+		incs := r.incidentsAt(b)
 		for _, u := range r.Units {
+			full := r.World.Personas[u.Persona].Retries + 1
 			for _, pid := range u.Products {
 				prod := productOf(r.World.Party(u.Provider), pid)
-				var h hourOutcome
-				if inc != nil {
-					h = r.split(u, pid, b, inc, impairments[inc.ID])
-				} else {
-					h = r.split(u, pid, b, nil, nil)
+				n, v := u.Attempts[pid][b], u.Volume[pid][b]
+				okCount, okValue, okAttempts := n, v, n
+				var failed []truth.Record
+				for i, h := range r.hourSplits(u, pid, b, incs) {
+					// Every given-up or recovered intent used all its
+					// attempts; the rest of the hour's attempts belong to the
+					// intents that got through, retries included.
+					failedAttempts := h.failedCount * full
+					recoveredAttempts := h.recoveredCount * full
+					okCount -= h.failedCount + h.recoveredCount
+					okValue -= h.failedValue + h.recoveredValue
+					okAttempts += h.extraAttempts - (failedAttempts - h.failedCount) - (recoveredAttempts - h.recoveredCount) - h.failedCount - h.recoveredCount
+					if h.recoveredCount > 0 {
+						failed = append(failed, truth.Record{T: t, Party: u.ID, Kind: pid, Metric: prod.Metric, Count: h.recoveredCount, Value: h.recoveredValue, Outcome: truth.OutcomeRecovered,
+							Attempts: recoveredAttempts, Incident: incs[i].ID})
+					}
+					if h.failedCount > 0 {
+						failed = append(failed, truth.Record{T: t, Party: u.ID, Kind: pid, Metric: prod.Metric, Count: h.failedCount, Value: h.failedValue, Outcome: truth.OutcomeFailed,
+							Attempts: failedAttempts, GaveUp: true, Incident: incs[i].ID})
+					}
 				}
-				// Every given-up or recovered intent used all its attempts;
-				// the rest of the hour's attempts belong to the intents that
-				// got through, retries included.
-				full := r.World.Personas[u.Persona].Retries + 1
-				failedAttempts := h.failedCount * full
-				recoveredAttempts := h.recoveredCount * full
-				okAttempts := h.attempts - failedAttempts - recoveredAttempts
-				if okAttempts < h.okCount {
-					okAttempts = h.okCount
+				if okAttempts < okCount {
+					okAttempts = okCount
 				}
-				if h.okCount > 0 {
-					out = append(out, truth.Record{T: t, Party: u.ID, Kind: pid, Metric: prod.Metric, Count: h.okCount, Value: h.okValue, Outcome: truth.OutcomeOK, Attempts: okAttempts})
+				if okCount > 0 {
+					out = append(out, truth.Record{T: t, Party: u.ID, Kind: pid, Metric: prod.Metric, Count: okCount, Value: okValue, Outcome: truth.OutcomeOK, Attempts: okAttempts})
 				}
-				if h.recoveredCount > 0 {
-					out = append(out, truth.Record{T: t, Party: u.ID, Kind: pid, Metric: prod.Metric, Count: h.recoveredCount, Value: h.recoveredValue, Outcome: truth.OutcomeRecovered,
-						Attempts: recoveredAttempts, Incident: inc.ID})
-				}
-				if h.failedCount > 0 {
-					out = append(out, truth.Record{T: t, Party: u.ID, Kind: pid, Metric: prod.Metric, Count: h.failedCount, Value: h.failedValue, Outcome: truth.OutcomeFailed,
-						Attempts: failedAttempts, GaveUp: true, Incident: inc.ID})
-				}
+				out = append(out, failed...)
 			}
 		}
 	}

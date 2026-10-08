@@ -4,6 +4,7 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/gostega/supaverse/spec"
 )
@@ -189,5 +190,52 @@ func TestHigherFidelityIsRefusedHonestly(t *testing.T) {
 	w.Fidelity.Overrides = map[string]int{"gateway": 1}
 	if _, err := Generate(w, w.Seed); err == nil {
 		t.Fatal("level 1 should be refused until it exists")
+	}
+}
+
+// Two incidents in one hour bucket that do not overlap each other: every
+// intent in the hour belongs to one of them or to neither, and the log must
+// carry both (the review of PR 1 found the second one dropped).
+func TestTwoIncidentsInOneHourBothReachTheLog(t *testing.T) {
+	w := toy(t)
+	w.Incidents = append(w.Incidents, spec.Incident{
+		ID: "inc-0005", Title: "Ledger unavailable again",
+		Fault:  spec.Fault{Kind: spec.FaultStop, Target: "gateway/ledger"},
+		Window: spec.Window{Start: w.Incidents[2].Window.End.Add(5 * time.Minute), End: w.Incidents[2].Window.End.Add(25 * time.Minute)},
+	})
+	w.Normalize()
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	run, err := Generate(w, w.Seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range run.Truth {
+		var lost float64
+		for _, r := range run.Records {
+			if r.Incident == s.Incident && r.Outcome == "failed" && r.Metric == w.Metric {
+				lost += r.Value
+			}
+		}
+		if lost == 0 || lost != s.ByDepth[0].Lost[w.Metric] {
+			t.Errorf("%s: log says %v lost, summary says %v", s.Incident, lost, s.ByDepth[0].Lost[w.Metric])
+		}
+	}
+	// And the hour still adds up: ok + failed + recovered == intended.
+	hour := w.Incidents[2].Window.Start.Truncate(time.Hour)
+	for _, u := range run.Units {
+		b := int(hour.Sub(w.Horizon.Start).Hours())
+		var count int
+		var value float64
+		for _, r := range run.Records {
+			if r.Party == u.ID && r.Kind == "card-payments" && r.T.Equal(hour) {
+				count += r.Count
+				value += r.Value
+			}
+		}
+		if count != u.Attempts["card-payments"][b] || value != u.Volume["card-payments"][b] {
+			t.Fatalf("%s: hour splits to %d/%v, intended %d/%v", u.ID, count, value, u.Attempts["card-payments"][b], u.Volume["card-payments"][b])
+		}
 	}
 }

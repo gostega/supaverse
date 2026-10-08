@@ -5,8 +5,20 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 )
+
+// sortedKeys gives a map's keys in order, so check output is the same from
+// run to run.
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
 
 // idPattern is blast-radius's id pattern (schema/services.schema.json); ids
 // leave this repo in registers, so they obey the consumer's rule from the
@@ -129,7 +141,7 @@ func (w *World) Validate() error {
 				}
 			}
 		}
-		for sys := range p.StatedTiers {
+		for _, sys := range sortedKeys(p.StatedTiers) {
 			if !seenSys[sys] {
 				bad("party %q: stated_tiers: %q is not one of its systems", p.ID, sys)
 			}
@@ -141,13 +153,14 @@ func (w *World) Validate() error {
 	} else if !seenParty[w.Observer] {
 		bad("observer: %q is not a declared party", w.Observer)
 	}
-	for party := range w.Fidelity.Overrides {
+	for _, party := range sortedKeys(w.Fidelity.Overrides) {
 		if !seenParty[party] && !w.isPopulation(party) {
 			bad("fidelity.overrides: %q is neither a party nor a population", party)
 		}
 	}
 
-	for name, c := range w.Curves {
+	for _, name := range sortedKeys(w.Curves) {
+		c := w.Curves[name]
 		if len(c.Hourly) != 24 {
 			bad("curve %q: hourly needs 24 weights, has %d", name, len(c.Hourly))
 		}
@@ -160,7 +173,8 @@ func (w *World) Validate() error {
 			}
 		}
 	}
-	for name, pe := range w.Personas {
+	for _, name := range sortedKeys(w.Personas) {
+		pe := w.Personas[name]
 		if pe.HourlyValue.Median <= 0 || pe.HourlyValue.Sigma < 0 {
 			bad("persona %q: hourly_value needs median > 0 and sigma >= 0", name)
 		}
@@ -253,8 +267,12 @@ func (w *World) Validate() error {
 		if _, ok := ix.Systems[inc.Fault.Target]; !ok {
 			bad("incident %q: fault target %q: no such system", inc.ID, inc.Fault.Target)
 		}
-		if inc.Fault.Severity <= 0 || inc.Fault.Severity > 1 {
-			bad("incident %q: severity %v not in (0,1]", inc.ID, inc.Fault.Severity)
+		if inc.Fault.Kind == FaultDegrade {
+			if inc.Fault.Severity <= 0 || inc.Fault.Severity > 1 {
+				bad("incident %q: severity %v not in (0,1]", inc.ID, inc.Fault.Severity)
+			}
+		} else if inc.Fault.Severity != 0 {
+			bad("incident %q: severity is only for degrade; a %s is total", inc.ID, inc.Fault.Kind)
 		}
 		if inc.Fault.Kind == FaultStarve {
 			if _, ok := ix.Systems[inc.Fault.By]; !ok {
@@ -308,6 +326,18 @@ func (w *World) Validate() error {
 		case DegradeShiftIncident:
 			if d.Hours == 0 {
 				bad("degradations[%d] %s: hours must be non-zero", i, d.Kind)
+			}
+			// A shifted window must still lie on the data: a window moved
+			// off the horizon tests the consumer's extrapolation fallback,
+			// not the mistake the degradation claims to make.
+			shift := time_hours(d.Hours)
+			for _, inc := range w.Incidents {
+				if inc.Window.Start.IsZero() {
+					continue
+				}
+				if inc.Window.Start.Add(shift).Before(w.Horizon.Start) || inc.Window.End.Add(shift).After(w.Horizon.End()) {
+					bad("degradations[%d] %s: incident %q shifted by %dh leaves the horizon", i, d.Kind, inc.ID, d.Hours)
+				}
 			}
 		}
 	}
@@ -383,7 +413,9 @@ func walkStrings(v reflect.Value, path string, f func(path, s string)) {
 			walkStrings(v.Index(i), fmt.Sprintf("%s[%d]", path, i), f)
 		}
 	case reflect.Map:
-		for _, k := range v.MapKeys() {
+		keys := v.MapKeys()
+		sort.Slice(keys, func(i, j int) bool { return fmt.Sprint(keys[i].Interface()) < fmt.Sprint(keys[j].Interface()) })
+		for _, k := range keys {
 			if k.Kind() == reflect.String {
 				f(path+"."+k.String(), k.String())
 			}

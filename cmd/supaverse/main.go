@@ -71,7 +71,7 @@ func check(args []string) error {
 func bundle(args []string) error {
 	fs := flag.NewFlagSet("bundle", flag.ContinueOnError)
 	out := fs.String("out", "", "bundle directory to write (required)")
-	seed := fs.Uint64("seed", 0, "world seed; defaults to the spec's")
+	seed := fs.Uint64("seed", 0, "world seed; defaults to the spec's (0 is a valid seed when given)")
 	force := fs.Bool("force", false, "rewrite a non-empty bundle directory")
 	var path string
 	// Accept the world file before or after the flags.
@@ -92,9 +92,11 @@ func bundle(args []string) error {
 		return err
 	}
 	s := w.Seed
-	if *seed != 0 {
-		s = *seed
-	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "seed" {
+			s = *seed
+		}
+	})
 	run, err := gen.Generate(w, s)
 	if err != nil {
 		return err

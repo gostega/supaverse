@@ -263,6 +263,16 @@ Estimate over the perfect registers against truth, by incident:
 
 Still open:
 
+- **Feed blast-radius's harness directly.** blast-radius gained
+  `core/backtest.py` one commit past the pinned schemas (`9c19140`): it reads
+  an `incidents.json` beside the registers (`impaired_service`,
+  `window_start`, `window_end`, `mechanism`, `actual.units` with lost volume
+  per exposure unit) plus a `backtest_tolerance.json`, and is the only
+  writer of `backtest_result.json`. supaverse has every one of those values
+  (`Incident.Service`, the window, `lost_value` per party) in its own shape.
+  Next step: emit `observed/incidents.json` in that shape, bump the pin and
+  retire `scripts/compare.py`, which re-implements a looser score.
+
 - Concurrent incidents: the generator does not yet attribute a loss between
   two overlapping windows; the spec forbids overlap until it does.
 - Depth 2: consumers as parties (level 2) are what make "customers of

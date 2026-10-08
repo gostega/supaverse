@@ -76,8 +76,8 @@
   },
   {
     "kind": "shift_incident",
-    "hours": 10,
-    "note": "The incident window was recorded in local time and labelled UTC",
+    "hours": -10,
+    "note": "The incident window was UTC, got read as local time, and was converted to UTC again",
     "changed": 4
   }
 ]
