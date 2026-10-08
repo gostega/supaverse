@@ -1,0 +1,395 @@
+package spec
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"regexp"
+	"strings"
+)
+
+// idPattern is blast-radius's id pattern (schema/services.schema.json); ids
+// leave this repo in registers, so they obey the consumer's rule from the
+// start.
+var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+var dependencyKinds = map[string]bool{"service_call": true, "auth": true, "data": true, "shared_infrastructure": true}
+var faultKinds = map[string]bool{FaultStop: true, FaultDegrade: true, FaultStarve: true}
+var degradationKinds = map[string]bool{
+	DegradeDropEdges: true, DegradeProvisionedOnly: true, DegradeSkewVerified: true,
+	DegradeWrongScope: true, DegradeShiftIncident: true, DegradeImpactUnknown: true,
+}
+var systemCategories = map[string]bool{
+	"application": true, "api": true, "worker": true, "datastore": true, "queue": true,
+	"infrastructure": true, "third_party": true, "unknown": true,
+}
+
+// Validate checks a normalised world and returns every problem it finds,
+// joined, so a spec author fixes them in one pass (netlab's `compile --check`
+// does the same).
+func (w *World) Validate() error {
+	var errs []error
+	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+
+	if w.Version != 1 {
+		bad("version: must be 1, got %d", w.Version)
+	}
+	if !idPattern.MatchString(w.Name) {
+		bad("name: %q must match %s", w.Name, idPattern)
+	}
+	if w.Horizon.Start.IsZero() {
+		bad("horizon.start: required")
+	} else if w.Horizon.Start.Location().String() != "UTC" {
+		bad("horizon.start: must be UTC (write it with a Z)")
+	}
+	if w.Horizon.Hours <= 0 {
+		bad("horizon.hours: must be positive")
+	}
+	if w.Metric == "" {
+		bad("metric: required")
+	}
+	if w.Depth != 1 {
+		bad("depth: only 1 is supported until consumers exist as parties (level 2)")
+	}
+	if w.Fidelity.Default < LevelStatistical || w.Fidelity.Default > LevelInternals {
+		bad("fidelity.default: %d is not a level 0..4", w.Fidelity.Default)
+	}
+
+	ix := w.Index()
+	seenParty := map[string]bool{}
+	for _, p := range w.Parties {
+		if !idPattern.MatchString(p.ID) {
+			bad("party %q: id must match %s", p.ID, idPattern)
+		}
+		if seenParty[p.ID] {
+			bad("party %q: duplicate id", p.ID)
+		}
+		seenParty[p.ID] = true
+		if p.Kind == "" {
+			bad("party %q: kind required", p.ID)
+		}
+		seenSys := map[string]bool{}
+		for _, s := range p.Systems {
+			if !idPattern.MatchString(s.ID) {
+				bad("party %q: system %q: id must match %s", p.ID, s.ID, idPattern)
+			}
+			if seenSys[s.ID] {
+				bad("party %q: system %q: duplicate id", p.ID, s.ID)
+			}
+			seenSys[s.ID] = true
+			if !systemCategories[s.Category] {
+				bad("party %q: system %q: category %q unknown", p.ID, s.ID, s.Category)
+			}
+		}
+		for _, d := range p.Dependencies {
+			if _, ok := ix.Systems[d.From]; !ok {
+				bad("party %q: dependency from %q: no such system", p.ID, d.From)
+			} else if ix.SystemParty[d.From] != p.ID {
+				bad("party %q: dependency from %q: a party declares only its own systems' dependencies", p.ID, d.From)
+			}
+			if _, ok := ix.Systems[d.On]; !ok {
+				bad("party %q: dependency on %q: no such system", p.ID, d.On)
+			}
+			if d.From == d.On {
+				bad("party %q: dependency %q on itself", p.ID, d.From)
+			}
+			if !dependencyKinds[d.Kind] {
+				bad("party %q: dependency %s -> %s: kind %q unknown", p.ID, d.From, d.On, d.Kind)
+			}
+			if d.Loss < 0 || d.Loss > 1 {
+				bad("party %q: dependency %s -> %s: loss %v not in [0,1]", p.ID, d.From, d.On, d.Loss)
+			}
+		}
+		seenProd := map[string]bool{}
+		for _, pr := range p.Products {
+			if !idPattern.MatchString(pr.ID) {
+				bad("party %q: product %q: id must match %s", p.ID, pr.ID, idPattern)
+			}
+			if seenProd[pr.ID] {
+				bad("party %q: product %q: duplicate id", p.ID, pr.ID)
+			}
+			seenProd[pr.ID] = true
+			if ix.SystemParty[pr.Entry] != p.ID {
+				bad("party %q: product %q: entry %q is not one of its systems", p.ID, pr.ID, pr.Entry)
+			}
+		}
+		for _, pc := range p.Processes {
+			if !idPattern.MatchString(pc.ID) {
+				bad("party %q: process %q: id must match %s", p.ID, pc.ID, idPattern)
+			}
+			if pc.Tier < 1 {
+				bad("party %q: process %q: tier must be >= 1", p.ID, pc.ID)
+			}
+			if len(pc.DependsOn) == 0 {
+				bad("party %q: process %q: depends_on required", p.ID, pc.ID)
+			}
+			for _, ref := range pc.DependsOn {
+				if ix.SystemParty[ref] != p.ID {
+					bad("party %q: process %q: depends_on %q is not one of its systems", p.ID, pc.ID, ref)
+				}
+			}
+		}
+		for sys := range p.StatedTiers {
+			if !seenSys[sys] {
+				bad("party %q: stated_tiers: %q is not one of its systems", p.ID, sys)
+			}
+		}
+	}
+
+	if w.Observer == "" {
+		bad("observer: required")
+	} else if !seenParty[w.Observer] {
+		bad("observer: %q is not a declared party", w.Observer)
+	}
+	for party := range w.Fidelity.Overrides {
+		if !seenParty[party] && !w.isPopulation(party) {
+			bad("fidelity.overrides: %q is neither a party nor a population", party)
+		}
+	}
+
+	for name, c := range w.Curves {
+		if len(c.Hourly) != 24 {
+			bad("curve %q: hourly needs 24 weights, has %d", name, len(c.Hourly))
+		}
+		if len(c.Weekly) != 7 {
+			bad("curve %q: weekly needs 7 weights, has %d", name, len(c.Weekly))
+		}
+		for _, v := range append(append([]float64{}, c.Hourly...), c.Weekly...) {
+			if v < 0 {
+				bad("curve %q: negative weight", name)
+			}
+		}
+	}
+	for name, pe := range w.Personas {
+		if pe.HourlyValue.Median <= 0 || pe.HourlyValue.Sigma < 0 {
+			bad("persona %q: hourly_value needs median > 0 and sigma >= 0", name)
+		}
+		if pe.Ticket.Median <= 0 || pe.Ticket.Sigma < 0 {
+			bad("persona %q: ticket needs median > 0 and sigma >= 0", name)
+		}
+		if _, ok := w.Curves[pe.Curve]; !ok {
+			bad("persona %q: curve %q not declared", name, pe.Curve)
+		}
+		if pe.Retries < 0 {
+			bad("persona %q: retries must be >= 0", name)
+		}
+		if pe.Noise < 0 {
+			bad("persona %q: noise must be >= 0", name)
+		}
+	}
+
+	seenPop := map[string]bool{}
+	for _, pop := range w.Populations {
+		if !idPattern.MatchString(pop.ID) {
+			bad("population %q: id must match %s", pop.ID, idPattern)
+		}
+		if seenPop[pop.ID] || seenParty[pop.ID] {
+			bad("population %q: duplicate id", pop.ID)
+		}
+		seenPop[pop.ID] = true
+		if pop.Count <= 0 {
+			bad("population %q: count must be positive", pop.ID)
+		}
+		if !idPattern.MatchString(pop.IDPrefix + "0") {
+			bad("population %q: id_prefix %q would make invalid ids", pop.ID, pop.IDPrefix)
+		}
+		prov := ix.Parties[pop.CustomerOf]
+		if prov == nil {
+			bad("population %q: customer_of %q is not a declared party", pop.ID, pop.CustomerOf)
+		}
+		if len(pop.Products) == 0 {
+			bad("population %q: products required", pop.ID)
+		}
+		for _, pt := range pop.Products {
+			if prov != nil {
+				if _, ok := ix.Products[prov.ID+"/"+pt.ID]; !ok {
+					bad("population %q: product %q is not sold by %q", pop.ID, pt.ID, prov.ID)
+				}
+			}
+			if pt.Probability <= 0 || pt.Probability > 1 {
+				bad("population %q: product %q: probability %v not in (0,1]", pop.ID, pt.ID, pt.Probability)
+			}
+		}
+		if len(pop.Personas) == 0 {
+			bad("population %q: personas required", pop.ID)
+		}
+		total := 0.0
+		for _, wp := range pop.Personas {
+			if _, ok := w.Personas[wp.Persona]; !ok {
+				bad("population %q: persona %q not declared", pop.ID, wp.Persona)
+			}
+			if wp.Weight <= 0 {
+				bad("population %q: persona %q: weight must be positive", pop.ID, wp.Persona)
+			}
+			total += wp.Weight
+		}
+		ptotal := 0.0
+		for _, fb := range pop.Fallback {
+			if fb.Probability <= 0 || fb.Probability > 1 {
+				bad("population %q: fallback probability %v not in (0,1]", pop.ID, fb.Probability)
+			}
+			if fb.Keeps <= 0 || fb.Keeps > 1 {
+				bad("population %q: fallback keeps %v not in (0,1]", pop.ID, fb.Keeps)
+			}
+			ptotal += fb.Probability
+		}
+		if ptotal > 1 {
+			bad("population %q: fallback probabilities sum to %v > 1", pop.ID, ptotal)
+		}
+	}
+
+	seenInc := map[string]bool{}
+	for _, inc := range w.Incidents {
+		if !idPattern.MatchString(inc.ID) {
+			bad("incident %q: id must match %s", inc.ID, idPattern)
+		}
+		if seenInc[inc.ID] {
+			bad("incident %q: duplicate id", inc.ID)
+		}
+		seenInc[inc.ID] = true
+		if !faultKinds[inc.Fault.Kind] {
+			bad("incident %q: fault kind %q unknown", inc.ID, inc.Fault.Kind)
+		}
+		if _, ok := ix.Systems[inc.Fault.Target]; !ok {
+			bad("incident %q: fault target %q: no such system", inc.ID, inc.Fault.Target)
+		}
+		if inc.Fault.Severity <= 0 || inc.Fault.Severity > 1 {
+			bad("incident %q: severity %v not in (0,1]", inc.ID, inc.Fault.Severity)
+		}
+		if inc.Fault.Kind == FaultStarve {
+			if _, ok := ix.Systems[inc.Fault.By]; !ok {
+				bad("incident %q: starve needs `by`, a system sharing the target", inc.ID)
+			} else if !w.hasEdge(inc.Fault.By, inc.Fault.Target) {
+				bad("incident %q: %q has no shared_infrastructure edge to %q", inc.ID, inc.Fault.By, inc.Fault.Target)
+			}
+		} else if inc.Fault.By != "" {
+			bad("incident %q: `by` is only for starve", inc.ID)
+		}
+		if inc.Window.Start.IsZero() || inc.Window.End.IsZero() {
+			bad("incident %q: window start and end required", inc.ID)
+		} else {
+			if inc.Window.Start.Location().String() != "UTC" || inc.Window.End.Location().String() != "UTC" {
+				bad("incident %q: window must be UTC (write it with a Z)", inc.ID)
+			}
+			if !inc.Window.End.After(inc.Window.Start) {
+				bad("incident %q: window end must be after start", inc.ID)
+			}
+			hEnd := w.Horizon.Start.Add(time_hours(w.Horizon.Hours))
+			if inc.Window.Start.Before(w.Horizon.Start) || inc.Window.End.After(hEnd) {
+				bad("incident %q: window lies outside the horizon", inc.ID)
+			}
+		}
+	}
+
+	// Until the generator can attribute a loss between concurrent incidents,
+	// windows must not overlap.
+	for i := range w.Incidents {
+		for j := i + 1; j < len(w.Incidents); j++ {
+			a, b := w.Incidents[i].Window, w.Incidents[j].Window
+			if a.Start.Before(b.End) && b.Start.Before(a.End) {
+				bad("incidents %q and %q: windows overlap; concurrent incidents are not attributed yet", w.Incidents[i].ID, w.Incidents[j].ID)
+			}
+		}
+	}
+
+	for i, d := range w.Degradations {
+		if !degradationKinds[d.Kind] {
+			bad("degradations[%d]: kind %q unknown", i, d.Kind)
+		}
+		switch d.Kind {
+		case DegradeDropEdges, DegradeProvisionedOnly, DegradeWrongScope, DegradeImpactUnknown:
+			if d.Fraction <= 0 || d.Fraction > 1 {
+				bad("degradations[%d] %s: fraction %v not in (0,1]", i, d.Kind, d.Fraction)
+			}
+		case DegradeSkewVerified:
+			if d.Days <= 0 {
+				bad("degradations[%d] %s: days must be positive", i, d.Kind)
+			}
+		case DegradeShiftIncident:
+			if d.Hours == 0 {
+				bad("degradations[%d] %s: hours must be non-zero", i, d.Kind)
+			}
+		}
+	}
+
+	errs = append(errs, lintNothingReal(w)...)
+	return errors.Join(errs...)
+}
+
+func (w *World) isPopulation(id string) bool {
+	for _, p := range w.Populations {
+		if p.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *World) hasEdge(from, on string) bool {
+	for _, d := range w.AllDependencies() {
+		if d.From == from && d.On == on && d.Kind == "shared_infrastructure" {
+			return true
+		}
+	}
+	return false
+}
+
+// nothingReal is the lint for AGENTS.md's "Nothing real": a spec that names a
+// host, URL, IP or card-number-shaped digit run is invalid. It walks every
+// string in the world. It cannot know an organisation's name is real; that
+// stays a review rule.
+var (
+	urlLike  = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://`)
+	hostLike = regexp.MustCompile(`(?i)\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|co|dev|app|cloud|bank|uk|au|nz|us|de|fr|eu|biz|info|me)\b`)
+	ipLike   = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	panLike  = regexp.MustCompile(`\b\d{13,19}\b`)
+)
+
+func lintNothingReal(w *World) []error {
+	var errs []error
+	walkStrings(reflect.ValueOf(w), "world", func(path, s string) {
+		switch {
+		case urlLike.MatchString(s):
+			errs = append(errs, fmt.Errorf("%s: %q looks like a URL; nothing real in a spec", path, s))
+		case hostLike.MatchString(s):
+			errs = append(errs, fmt.Errorf("%s: %q looks like a hostname; nothing real in a spec", path, s))
+		case ipLike.MatchString(s):
+			errs = append(errs, fmt.Errorf("%s: %q looks like an IP address; nothing real in a spec", path, s))
+		case panLike.MatchString(s):
+			errs = append(errs, fmt.Errorf("%s: %q looks like a card number; nothing real in a spec", path, s))
+		}
+	})
+	return errs
+}
+
+func walkStrings(v reflect.Value, path string, f func(path, s string)) {
+	switch v.Kind() {
+	case reflect.Ptr, reflect.Interface:
+		if !v.IsNil() {
+			walkStrings(v.Elem(), path, f)
+		}
+	case reflect.Struct:
+		if _, isTime := v.Interface().(interface{ UnixNano() int64 }); isTime {
+			return
+		}
+		t := v.Type()
+		for i := 0; i < v.NumField(); i++ {
+			if t.Field(i).IsExported() {
+				walkStrings(v.Field(i), path+"."+strings.ToLower(t.Field(i).Name), f)
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			walkStrings(v.Index(i), fmt.Sprintf("%s[%d]", path, i), f)
+		}
+	case reflect.Map:
+		for _, k := range v.MapKeys() {
+			if k.Kind() == reflect.String {
+				f(path+"."+k.String(), k.String())
+			}
+			walkStrings(v.MapIndex(k), fmt.Sprintf("%s[%v]", path, k.Interface()), f)
+		}
+	case reflect.String:
+		f(path, v.String())
+	}
+}
