@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: gostega/blast-radius
-          ref: 5073670
+          ref: 50736708620cdfb757ef1232e7e833fff0fbe481
           path: blast-radius
           token: ${{ env.CONSUMER_TOKEN }}
       - if: env.CONSUMER_TOKEN != ''
