@@ -13,6 +13,13 @@
       "impaired_service": { "type": "string", "description": "The node that was impaired. For a resource-exhaustion incident this is the starved shared resource, not the workload that starved it." },
       "window_start": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
       "window_end": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+      "severity": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 1,
+        "default": 1.0,
+        "description": "Fraction of the impaired service's own function lost over the window. 1 is a stop; a degradation that failed three requests in ten is 0.3. The engine scales every downstream factor by it. Omit for a total outage."
+      },
       "mechanism": {
         "type": "string",
         "enum": ["single_hop", "partial", "shared_infrastructure", "total", "boundary", "other"],

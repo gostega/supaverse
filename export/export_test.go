@@ -228,6 +228,14 @@ func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
 		if row.Mechanism != want[row.ID] {
 			t.Errorf("%s: mechanism %q, want %q", row.ID, row.Mechanism, want[row.ID])
 		}
+		// Severity rides only on a partial degrade; a stop is total and the
+		// schema's default says so.
+		if row.ID == "inc-0004" && row.Severity != 0.3 {
+			t.Errorf("inc-0004: severity %v, want 0.3", row.Severity)
+		}
+		if row.ID != "inc-0004" && row.Severity != 0 {
+			t.Errorf("%s: severity %v on a non-degrade", row.ID, row.Severity)
+		}
 		var total float64
 		for _, v := range row.Actual.Units {
 			total += v
