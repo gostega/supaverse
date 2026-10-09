@@ -1,8 +1,9 @@
 {
   "max_ratio": 3,
   "ranking_top_n": 3,
-  "min_incidents": 4,
+  "min_incidents": 5,
   "required_mechanisms": [
+    "single_hop",
     "partial",
     "shared_infrastructure",
     "total",

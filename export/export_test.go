@@ -11,6 +11,7 @@ import (
 
 	"github.com/gostega/supaverse/gen"
 	"github.com/gostega/supaverse/spec"
+	"github.com/gostega/supaverse/truth"
 )
 
 func toyRun(t *testing.T) *gen.Run {
@@ -220,28 +221,33 @@ func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
 	if err := ValidateDoc("backtest_tolerance.json", run.World.Backtest); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"inc-0001": "partial", "inc-0002": "shared_infrastructure", "inc-0003": "total", "inc-0004": "boundary"}
+	want := map[string]string{"inc-0001": "partial", "inc-0002": "shared_infrastructure", "inc-0003": "total", "inc-0004": "boundary", "inc-0005": "single_hop"}
 	if len(key) != len(want) {
 		t.Fatalf("%d harness rows, want %d", len(key), len(want))
+	}
+	summaries := map[string]truth.Summary{}
+	for _, s := range run.Truth {
+		summaries[s.Incident] = s
 	}
 	for i, row := range key {
 		if row.Mechanism != want[row.ID] {
 			t.Errorf("%s: mechanism %q, want %q", row.ID, row.Mechanism, want[row.ID])
 		}
 		// Severity rides only on a partial degrade; a stop is total and the
-		// schema's default says so.
-		if row.ID == "inc-0004" && row.Severity != 0.3 {
-			t.Errorf("inc-0004: severity %v, want 0.3", row.Severity)
+		// schema's default says so, so the key must be absent from the JSON.
+		raw, _ := json.Marshal(row)
+		if row.ID == "inc-0004" && (row.Severity != 0.3 || !strings.Contains(string(raw), `"severity":0.3`)) {
+			t.Errorf("inc-0004: severity %v, json %s", row.Severity, raw)
 		}
-		if row.ID != "inc-0004" && row.Severity != 0 {
-			t.Errorf("%s: severity %v on a non-degrade", row.ID, row.Severity)
+		if row.ID != "inc-0004" && strings.Contains(string(raw), `"severity"`) {
+			t.Errorf("%s: severity serialised on a non-degrade: %s", row.ID, raw)
 		}
 		var total float64
 		for _, v := range row.Actual.Units {
 			total += v
 		}
-		if total != run.Truth[i].ByDepth[0].Lost[run.World.Metric] {
-			t.Errorf("%s: actual total %v, truth summary %v", row.ID, total, run.Truth[i].ByDepth[0].Lost[run.World.Metric])
+		if total != summaries[row.ID].ByDepth[0].Lost[run.World.Metric] {
+			t.Errorf("%s: actual total %v, truth summary %v", row.ID, total, summaries[row.ID].ByDepth[0].Lost[run.World.Metric])
 		}
 		if len(row.Actual.Units) != len(run.Units) {
 			t.Errorf("%s: %d units listed, want every depth-1 party (%d)", row.ID, len(row.Actual.Units), len(run.Units))
@@ -252,6 +258,38 @@ func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
 		}
 		if obs[i].Actual.Units[run.Units[0].ID] != row.Actual.Units[run.Units[0].ID] {
 			t.Errorf("%s: observed truth differs from the answer key's", row.ID)
+		}
+		// The two sides hold their own maps: a change to one never reaches
+		// the other.
+		obs[i].Actual.Units[run.Units[0].ID]++
+		if obs[i].Actual.Units[run.Units[0].ID] == row.Actual.Units[run.Units[0].ID] {
+			t.Errorf("%s: observed and key rows share one Units map", row.ID)
+		}
+		obs[i].Actual.Units[run.Units[0].ID]--
+	}
+}
+
+// A tolerance the world cannot meet is a spec error, not a finding: the
+// bundle is refused before anything is written.
+func TestUnmeetableToleranceIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(b *spec.Backtest)
+		want string
+	}{
+		{"too many incidents", func(b *spec.Backtest) { b.MinIncidents = 6 }, "min_incidents"},
+		{"mechanism nobody exercises", func(b *spec.Backtest) { b.RequiredMechanisms = append(b.RequiredMechanisms, "other") }, `"other"`},
+	} {
+		w, _ := spec.Load("../spec/worlds/toy-gateway.yaml")
+		tc.edit(w.Backtest)
+		run, _ := gen.Generate(w, w.Seed)
+		dir := t.TempDir()
+		err := Write(run, dir, false)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want refusal mentioning %s, got %v", tc.name, tc.want, err)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Errorf("%s: a refused bundle left %d entries behind", tc.name, len(entries))
 		}
 	}
 }

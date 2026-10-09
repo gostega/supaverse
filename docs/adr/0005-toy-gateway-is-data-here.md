@@ -25,6 +25,6 @@ template.
 ## Consequences
 - `registers/` for the toy world is derived, not hand-written; changing the
   gateway means editing the spec and regenerating.
-- The toy world's four incidents are chosen to match the three mechanisms
-  blast-radius's own tests name (soft edge, shared infrastructure, hard
-  chain) plus one beyond the boundary.
+- The toy world's five incidents are chosen to match the mechanisms
+  blast-radius's own tests name (a one-hop control, a soft edge, shared
+  infrastructure, a hard chain) plus one beyond the boundary.

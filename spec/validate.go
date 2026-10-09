@@ -350,7 +350,12 @@ func (w *World) Validate() error {
 			bad("backtest.max_ratio: must be >= 1, got %v", b.MaxRatio)
 		}
 		if b.RankingTopN < 0 || b.MinIncidents < 0 {
-			bad("backtest: ranking_top_n and min_incidents must be >= 0")
+			bad("backtest: ranking_top_n and min_incidents must be >= 0 (0 means the harness's default)")
+		}
+		// An upper bound only: a fault beyond the observer's registers
+		// produces no harness row, which the exporter checks exactly.
+		if b.MinIncidents > len(w.Incidents) {
+			bad("backtest.min_incidents is %d but the world has %d incident(s)", b.MinIncidents, len(w.Incidents))
 		}
 		if b.DeclaredAt.IsZero() {
 			bad("backtest.declared_at: required; the tolerance is declared before any run")

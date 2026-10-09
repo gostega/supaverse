@@ -199,7 +199,7 @@ func TestHigherFidelityIsRefusedHonestly(t *testing.T) {
 func TestTwoIncidentsInOneHourBothReachTheLog(t *testing.T) {
 	w := toy(t)
 	w.Incidents = append(w.Incidents, spec.Incident{
-		ID: "inc-0005", Title: "Ledger unavailable again",
+		ID: "inc-0006", Title: "Ledger unavailable again",
 		Fault:  spec.Fault{Kind: spec.FaultStop, Target: "gateway/ledger"},
 		Window: spec.Window{Start: w.Incidents[2].Window.End.Add(5 * time.Minute), End: w.Incidents[2].Window.End.Add(25 * time.Minute)},
 	})

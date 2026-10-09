@@ -117,34 +117,46 @@ populations:
     fallback:
       - { probability: 0.1, keeps: 0.5, note: "Runs a second gateway behind a client-side failover; about half of failing volume moves there" }
 
+# `mechanism` is declared, not derived, so the fixture's names are a fact two
+# tools cannot read differently (blast-radius's loader maps by fault kind).
 incidents:
   - id: inc-0001
     title: Auth token service down
     fault: { kind: stop, target: auth }
     window: { start: 2026-09-08T03:20:00Z, end: 2026-09-08T04:05:00Z }
+    mechanism: partial          # reaches api-edge through the 0.65 edge
   - id: inc-0002
     title: Reporting floods the shared cache
     fault: { kind: starve, target: shared-cache, by: reporting }
     window: { start: 2026-09-08T14:00:00Z, end: 2026-09-08T15:30:00Z }
+    mechanism: shared_infrastructure
   - id: inc-0003
     title: Ledger unavailable
     fault: { kind: stop, target: ledger }
     window: { start: 2026-09-07T22:00:00Z, end: 2026-09-07T22:30:00Z }
+    mechanism: total            # the hard chain: router needs ledger, api-edge needs router
   - id: inc-0004
     title: Scheme network degraded
     fault: { kind: degrade, target: scheme/network, severity: 0.3 }
     window: { start: 2026-09-08T09:00:00Z, end: 2026-09-08T10:00:00Z }
+    mechanism: boundary
+  - id: inc-0005
+    title: Payments API edge down
+    fault: { kind: stop, target: api-edge }
+    window: { start: 2026-09-07T10:00:00Z, end: 2026-09-07T10:30:00Z }
+    mechanism: single_hop       # the hand-checkable control: the entry system itself
 
 # The bar blast-radius's harness scores itself against, declared here before
 # any run. Within 3x on totals, the right three worst-hit merchants, every
-# merchant that lost anything predicted exposed, and all four mechanisms
+# merchant that lost anything predicted exposed, and all five mechanisms
 # exercised. The first run does not pass it (DESIGN.md, First findings); the
-# point is that the number is declared, not that it is met.
+# point is that the number is declared, not that it is met. `supaverse
+# bundle` refuses a tolerance the world cannot meet by construction.
 backtest:
   max_ratio: 3
   ranking_top_n: 3
-  min_incidents: 4
-  required_mechanisms: [partial, shared_infrastructure, total, boundary]
+  min_incidents: 5
+  required_mechanisms: [single_hop, partial, shared_infrastructure, total, boundary]
   declared_at: 2026-10-08T13:30:00Z
   declared_by: toy-gateway world spec
   rationale: "Within 3x and the right worst-hit merchants is enough to triage a change; a missed merchant is never acceptable because that is the under-modelling the backtest exists to find."

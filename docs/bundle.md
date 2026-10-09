@@ -21,6 +21,17 @@ bundles. A bundle is a directory:
   truth/           log.jsonl and one <incident>.summary.json per incident
 ```
 
+An incident appears in three places, with different jobs. **The consumer's
+input is `<side>/incidents.json`**: one array in the harness's shape, with
+the truth as `actual`, read beside that side's registers and nothing else.
+`incidents/<id>.json` and `observed/incidents/<id>.json` are **provenance**:
+what was injected (fault kind, target, `by`, the impairment reached) and
+what the organisation recorded, kept so a reader can see why a row says what
+it says. A consumer that derives its own harness rows from the provenance
+files, as blast-radius's `core/bundle.py` does, should prefer the array when
+it is present; the array's `mechanism` is the spec's declaration and is
+authoritative.
+
 A consumer's harness runs over one side: `python -m core.backtest_cli
 <bundle>/observed --dry-run` in blast-radius scores the degraded registers
 against the truth; the same over `registers/` scores the answer key. `make

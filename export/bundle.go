@@ -56,6 +56,24 @@ func Write(run *gen.Run, dir string, force bool) error {
 	if err != nil {
 		return err
 	}
+	key, obs := Harness(run, incidents, obsIncidents)
+	if key == nil {
+		key, obs = []HarnessIncident{}, []HarnessIncident{}
+	}
+	if err := ValidateDoc("incidents.json", key); err != nil {
+		return fmt.Errorf("registers: %w", err)
+	}
+	if err := ValidateDoc("incidents.json", obs); err != nil {
+		return fmt.Errorf("observed: %w", err)
+	}
+	if b := run.World.Backtest; b != nil {
+		if err := ValidateDoc("backtest_tolerance.json", b); err != nil {
+			return err
+		}
+		if err := CheckTolerance(b, key); err != nil {
+			return fmt.Errorf("the world cannot meet its own tolerance: %w", err)
+		}
+	}
 	for _, sub := range []string{"registers", "observed", "observed/incidents", "incidents", "truth"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
 			return err
@@ -82,27 +100,16 @@ func Write(run *gen.Run, dir string, force bool) error {
 	}
 	// The consumer's harness inputs, beside the registers on both sides:
 	// incidents.json with the truth as `actual`, and the tolerance the world
-	// declared. Validated like the registers.
-	key, obs := Harness(run, incidents, obsIncidents)
+	// declared (validated, and checked against the rows, above).
 	for _, h := range []struct {
 		side string
 		rows []HarnessIncident
 	}{{"registers", key}, {"observed", obs}} {
-		side, rows := h.side, h.rows
-		if rows == nil {
-			rows = []HarnessIncident{}
-		}
-		if err := ValidateDoc("incidents.json", rows); err != nil {
-			return fmt.Errorf("%s: %w", side, err)
-		}
-		if err := writeRows(filepath.Join(dir, side, "incidents.json"), rows); err != nil {
+		if err := writeRows(filepath.Join(dir, h.side, "incidents.json"), h.rows); err != nil {
 			return err
 		}
 		if run.World.Backtest != nil {
-			if err := ValidateDoc("backtest_tolerance.json", run.World.Backtest); err != nil {
-				return err
-			}
-			if err := writeJSON(filepath.Join(dir, side, "backtest_tolerance.json"), run.World.Backtest); err != nil {
+			if err := writeJSON(filepath.Join(dir, h.side, "backtest_tolerance.json"), run.World.Backtest); err != nil {
 				return err
 			}
 		}

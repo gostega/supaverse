@@ -219,7 +219,8 @@ var Mechanisms = []string{"single_hop", "partial", "shared_infrastructure", "tot
 // against, declared by the world's author before any run (blast-radius
 // backtest_tolerance.schema.json: "a tolerance chosen after seeing the
 // numbers is a rationalisation"). Optional; when present the exporter writes
-// it beside the registers.
+// it beside the registers. A zero ranking_top_n or min_incidents is omitted
+// from the file and means the harness's default (3 and 1).
 type Backtest struct {
 	MaxRatio           float64   `yaml:"max_ratio" json:"max_ratio"`
 	RankingTopN        int       `yaml:"ranking_top_n" json:"ranking_top_n,omitempty"`

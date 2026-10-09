@@ -269,7 +269,7 @@ spec:
       window:
         start: 2026-09-08T03:20:00Z
         end: 2026-09-08T04:05:00Z
-      mechanism: ""
+      mechanism: partial
     - id: inc-0002
       title: Reporting floods the shared cache
       fault:
@@ -280,7 +280,7 @@ spec:
       window:
         start: 2026-09-08T14:00:00Z
         end: 2026-09-08T15:30:00Z
-      mechanism: ""
+      mechanism: shared_infrastructure
     - id: inc-0003
       title: Ledger unavailable
       fault:
@@ -291,7 +291,7 @@ spec:
       window:
         start: 2026-09-07T22:00:00Z
         end: 2026-09-07T22:30:00Z
-      mechanism: ""
+      mechanism: total
     - id: inc-0004
       title: Scheme network degraded
       fault:
@@ -302,7 +302,18 @@ spec:
       window:
         start: 2026-09-08T09:00:00Z
         end: 2026-09-08T10:00:00Z
-      mechanism: ""
+      mechanism: boundary
+    - id: inc-0005
+      title: Payments API edge down
+      fault:
+        kind: stop
+        target: gateway/api-edge
+        severity: 0
+        by: ""
+      window:
+        start: 2026-09-07T10:00:00Z
+        end: 2026-09-07T10:30:00Z
+      mechanism: single_hop
   degradations:
     - kind: drop_edges
       fraction: 0.2
@@ -332,8 +343,9 @@ spec:
   backtest:
     max_ratio: 3
     ranking_top_n: 3
-    min_incidents: 4
+    min_incidents: 5
     required_mechanisms:
+      - single_hop
       - partial
       - shared_infrastructure
       - total
