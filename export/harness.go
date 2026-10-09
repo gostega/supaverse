@@ -1,6 +1,7 @@
 package export
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/gostega/supaverse/gen"
@@ -78,7 +79,10 @@ func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIn
 		k := row
 		k.WindowStart, k.WindowEnd = inc.Window.Start, inc.Window.End
 		o := row
-		o.Actual = HarnessActual{Metric: row.Actual.Metric, Units: row.Actual.Units, Source: row.Actual.Source}
+		o.Actual.Units = make(map[string]float64, len(row.Actual.Units))
+		for party, lost := range row.Actual.Units {
+			o.Actual.Units[party] = lost
+		}
 		o.WindowStart, o.WindowEnd = observed[i].Window.Start, observed[i].Window.End
 		if o.WindowStart != k.WindowStart {
 			o.Notes = inc.Title + ". Window as recorded by the organisation; see observed/degradations.json."
@@ -87,6 +91,30 @@ func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIn
 		obs = append(obs, o)
 	}
 	return key, obs
+}
+
+// CheckTolerance refuses a tolerance the world cannot meet: more incidents
+// than produce a harness row, or a mechanism no row exercises. Those are
+// claims about the world, and a bundle that fails by construction would
+// otherwise be reported as a finding about the estimator. A zero field means
+// the harness's default and is not checked.
+func CheckTolerance(b *spec.Backtest, rows []HarnessIncident) error {
+	if b == nil {
+		return nil
+	}
+	if b.MinIncidents > len(rows) {
+		return fmt.Errorf("backtest.min_incidents is %d but only %d incident(s) reach the observer's registers", b.MinIncidents, len(rows))
+	}
+	covered := map[string]bool{}
+	for _, r := range rows {
+		covered[r.Mechanism] = true
+	}
+	for _, m := range b.RequiredMechanisms {
+		if !covered[m] {
+			return fmt.Errorf("backtest.required_mechanisms names %q but no incident exercises it", m)
+		}
+	}
+	return nil
 }
 
 // degradeSeverity is the fault's severity when it is a degrade and partial,

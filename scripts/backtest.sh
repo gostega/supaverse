@@ -10,9 +10,14 @@
 #
 # The harness exits 0 on pass, 1 on fail, 2 when it cannot run. A fail is a
 # finding about the estimator (DESIGN.md, First findings) and is reported,
-# not an error; only exit 2 fails this script. --dry-run keeps the harness
-# from writing backtest_result.json into the bundle: that file belongs to
-# the consumer, and a bundle is immutable.
+# not an error. Only a run that printed its verdict counts as a fail: an
+# uncaught Python exception also exits 1, and that is an error here, as is
+# exit 2. --dry-run keeps the harness from writing backtest_result.json into
+# the bundle: that file belongs to the consumer, and a bundle is immutable.
+#
+# A world without a `backtest` block gives a bundle with no tolerance file,
+# and the harness refuses to run without one (exit 2), so this script fails
+# for such a world by design.
 set -uo pipefail
 bundle=${1:-bundles/toy-gateway}
 br=${BLAST_RADIUS:-../blast-radius}
@@ -24,12 +29,15 @@ case "$bundle" in /*) abs=$bundle ;; *) abs=$PWD/$bundle ;; esac
 status=0
 for side in registers observed; do
   echo "══ $side ═══════════════════════════════════════════════════"
-  (cd "$br" && python3 -m core.backtest_cli "$abs/$side" --dry-run)
+  out=$(cd "$br" && python3 -m core.backtest_cli "$abs/$side" --dry-run 2>&1)
   rc=$?
-  case $rc in
-    0) echo "→ $side: harness PASSED" ;;
-    1) echo "→ $side: harness FAILED the declared tolerance (a finding, see above)" ;;
-    *) echo "→ $side: harness could not run (exit $rc)" >&2; status=1 ;;
-  esac
+  printf '%s\n' "$out"
+  if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -q '^Backtest PASSED'; then
+    echo "→ $side: harness PASSED"
+  elif [ $rc -eq 1 ] && printf '%s\n' "$out" | grep -q '^Backtest FAILED'; then
+    echo "→ $side: harness FAILED the declared tolerance (a finding, see above)"
+  else
+    echo "→ $side: harness could not run (exit $rc)" >&2; status=1
+  fi
 done
 exit $status

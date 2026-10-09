@@ -78,6 +78,6 @@
     "kind": "shift_incident",
     "hours": -10,
     "note": "The incident window was UTC, got read as local time, and was converted to UTC again",
-    "changed": 4
+    "changed": 5
   }
 ]

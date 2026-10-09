@@ -1,0 +1,17 @@
+{
+  "id": "inc-0005",
+  "title": "Payments API edge down",
+  "fault": {
+    "kind": "stop",
+    "target": "gateway/api-edge"
+  },
+  "window": {
+    "start": "2026-09-07T00:00:00Z",
+    "end": "2026-09-07T00:30:00Z"
+  },
+  "time_mode": "computed",
+  "service": "api-edge",
+  "impaired": {
+    "api-edge": 1
+  }
+}

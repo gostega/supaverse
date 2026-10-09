@@ -251,14 +251,18 @@ Estimate over the perfect registers against truth, by incident:
   exists (top-3 overlap 3/3), which is the other half of the declared bar.
 
 **Against the declared tolerance** (3× on totals, top-3 ranking, no missed
-party, four mechanisms; `spec/worlds/toy-gateway.yaml`), blast-radius's own
+party, five mechanisms; `spec/worlds/toy-gateway.yaml`), blast-radius's own
 harness (`core/backtest.py` at 5073670, which reads the `severity` the bundle
 now carries for a degrade) says:
 
-| Side | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary, severity 0.3 |
-| --- | --- | --- | --- | --- |
-| registers (answer key) | fail, 3.06× | pass, 1.95× | pass, 1.00× | fail, 22.8×, ranking wrong |
-| observed (degraded) | fail, 6.08× | pass, 1.97× | fail, ranking wrong | fail, predicted 0, 47 parties missed |
+| Side | inc-0005 single_hop | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary, severity 0.3 |
+| --- | --- | --- | --- | --- | --- |
+| registers (answer key) | pass, 1.00× | fail, 3.06× | pass, 1.95× | pass, 1.00× | fail, 22.8×, ranking wrong |
+| observed (degraded) | pass, 1.37× | fail, 6.08× | pass, 1.97× | fail, ranking wrong | fail, predicted 0, 47 parties missed |
+
+inc-0005, a half-hour stop of the API edge itself, is the one-hop control
+blast-radius's own design asks for first: it reproduces exactly on the
+answer key, and on the degraded side only the shifted window moves it.
 
 The 76× of the first run became 22.8× when blast-radius gained a severity
 input; what remains on the answer key is one definitional gap, recorded as
