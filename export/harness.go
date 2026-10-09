@@ -15,13 +15,17 @@ import (
 // exposure over the registers beside it and scores the result against
 // Actual.
 type HarnessIncident struct {
-	ID              string        `json:"id"`
-	ImpairedService string        `json:"impaired_service"`
-	WindowStart     string        `json:"window_start"`
-	WindowEnd       string        `json:"window_end"`
-	Mechanism       string        `json:"mechanism"`
-	Actual          HarnessActual `json:"actual"`
-	Notes           string        `json:"notes,omitempty"`
+	ID              string `json:"id"`
+	ImpairedService string `json:"impaired_service"`
+	WindowStart     string `json:"window_start"`
+	WindowEnd       string `json:"window_end"`
+	// Severity is the fraction of the impaired service's own function lost:
+	// a degrade's severity. Omitted for a stop or a starve, which the schema
+	// reads as 1 (a total outage).
+	Severity  float64       `json:"severity,omitempty"`
+	Mechanism string        `json:"mechanism"`
+	Actual    HarnessActual `json:"actual"`
+	Notes     string        `json:"notes,omitempty"`
 }
 
 // HarnessActual is the truth in the harness's shape: lost volume per
@@ -59,8 +63,9 @@ func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIn
 		}
 		row := HarnessIncident{
 			ID: inc.ID, ImpairedService: inc.Service, Mechanism: mechanism(w, specInc, inc),
-			Actual: HarnessActual{Metric: w.Metric, Units: map[string]float64{}, Source: "supaverse truth log, level 0 (computed)"},
-			Notes:  inc.Title,
+			Severity: degradeSeverity(specInc.Fault),
+			Actual:   HarnessActual{Metric: w.Metric, Units: map[string]float64{}, Source: "supaverse truth log, level 0 (computed)"},
+			Notes:    inc.Title,
 		}
 		if t := byID[inc.ID]; t != nil {
 			for _, us := range t.Units {
@@ -82,6 +87,15 @@ func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIn
 		obs = append(obs, o)
 	}
 	return key, obs
+}
+
+// degradeSeverity is the fault's severity when it is a degrade and partial,
+// else 0 so the field is omitted.
+func degradeSeverity(f spec.Fault) float64 {
+	if f.Kind == spec.FaultDegrade && f.Severity > 0 && f.Severity < 1 {
+		return f.Severity
+	}
+	return 0
 }
 
 // mechanism names the failure mechanism in the harness's vocabulary. The

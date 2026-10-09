@@ -57,7 +57,8 @@ and a bundle is immutable.
   score can be plotted against it.
 - **`incidents.json` is the harness's shape** (blast-radius
   `incidents.schema.json`): `impaired_service` is the register id of the
-  fault's target, or of the boundary node it is reached through; `mechanism`
+  fault's target, or of the boundary node it is reached through; `severity`
+  is a degrade's fraction and is omitted for a stop or a starve; `mechanism`
   is the spec's, else derived (a starve is `shared_infrastructure`, a fault
   beyond the boundary is `boundary`, a fault that reaches an entry system
   only partly is `partial`, a total failure of an entry system is

@@ -252,12 +252,19 @@ Estimate over the perfect registers against truth, by incident:
 
 **Against the declared tolerance** (3× on totals, top-3 ranking, no missed
 party, four mechanisms; `spec/worlds/toy-gateway.yaml`), blast-radius's own
-harness (`core/backtest.py` at 9c19140) says:
+harness (`core/backtest.py` at 5073670, which reads the `severity` the bundle
+now carries for a degrade) says:
 
-| Side | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary |
+| Side | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary, severity 0.3 |
 | --- | --- | --- | --- | --- |
-| registers (answer key) | fail, 3.06× | pass, 1.95× | pass, 1.00× | fail, 75.9×, ranking wrong |
+| registers (answer key) | fail, 3.06× | pass, 1.95× | pass, 1.00× | fail, 22.8×, ranking wrong |
 | observed (degraded) | fail, 6.08× | pass, 1.97× | fail, ranking wrong | fail, predicted 0, 47 parties missed |
+
+The 76× of the first run became 22.8× when blast-radius gained a severity
+input; what remains on the answer key is one definitional gap, recorded as
+issue 5: the spec's edge `loss` is a per-attempt probability and merchants
+retry, while blast-radius defines `impact_factor` as the share lost *after*
+retries. Settling which the exporter writes is the next decision.
 
 Two things the harness shows that the earlier comparison did not:
 
