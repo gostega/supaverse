@@ -26,15 +26,25 @@ if [ ! -f "$br/core/backtest_cli.py" ]; then
   exit 2
 fi
 case "$bundle" in /*) abs=$bundle ;; *) abs=$PWD/$bundle ;; esac
+# printed LINE: true when the harness output contains a line starting with
+# LINE. Plain string matching, not `printf | grep -q`: grep -q stops at the
+# first match and closes the pipe, and under pipefail the writer's broken
+# pipe would turn a verdict that is there into "could not run".
+printed() {
+  case $'\n'"$out" in
+    *$'\n'"$1"*) return 0 ;;
+  esac
+  return 1
+}
 status=0
 for side in registers observed; do
   echo "══ $side ═══════════════════════════════════════════════════"
   out=$(cd "$br" && python3 -m core.backtest_cli "$abs/$side" --dry-run 2>&1)
   rc=$?
   printf '%s\n' "$out"
-  if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -q '^Backtest PASSED'; then
+  if [ $rc -eq 0 ] && printed 'Backtest PASSED'; then
     echo "→ $side: harness PASSED"
-  elif [ $rc -eq 1 ] && printf '%s\n' "$out" | grep -q '^Backtest FAILED'; then
+  elif [ $rc -eq 1 ] && printed 'Backtest FAILED'; then
     echo "→ $side: harness FAILED the declared tolerance (a finding, see above)"
   else
     echo "→ $side: harness could not run (exit $rc)" >&2; status=1
