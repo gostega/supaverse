@@ -3,6 +3,7 @@ package export
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -236,7 +237,9 @@ func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
 		// Severity rides only on a partial degrade; a stop is total and the
 		// schema's default says so, so the key must be absent from the JSON.
 		raw, _ := json.Marshal(row)
-		if row.ID == "inc-0004" && (row.Severity != 0.3 || !strings.Contains(string(raw), `"severity":0.3`)) {
+		// A 0.3 per-attempt degrade, measured after retries (1 to 3 by
+		// persona), loses between 0.3^4 and 0.3^2 of value (ADR 0007).
+		if row.ID == "inc-0004" && (row.Severity < math.Pow(0.3, 4) || row.Severity > math.Pow(0.3, 2) || !strings.Contains(string(raw), `"severity":`)) {
 			t.Errorf("inc-0004: severity %v, json %s", row.Severity, raw)
 		}
 		if row.ID != "inc-0004" && strings.Contains(string(raw), `"severity"`) {
@@ -302,5 +305,44 @@ func TestExplicitMechanismWins(t *testing.T) {
 	key, _ := Harness(run, incidents, incidents)
 	if key[0].Mechanism != "other" {
 		t.Fatalf("got %q", key[0].Mechanism)
+	}
+}
+
+// The registers carry value lost after retries, never the spec's per-attempt
+// share (ADR 0007). The effective fraction for an edge is the value-weighted
+// mean of loss^(retries+1) over the parties whose traffic crosses it; a
+// total failure (loss 1) stays 1 because retries cannot beat it.
+func TestEdgeFactorsAreMeasuredAfterRetries(t *testing.T) {
+	run := toyRun(t)
+	regs, _, _ := Build(run)
+	factor := map[string]float64{}
+	for _, d := range regs.Dependencies {
+		factor[EdgeID(d)] = *d.ImpactFactor
+	}
+	// By hand: every merchant enters at api-edge, so every merchant's value
+	// weighs on api-edge->auth.
+	var num, den float64
+	for _, u := range run.Units {
+		r := run.World.Personas[u.Persona].Retries
+		var v float64
+		for _, x := range u.Volume["card-payments"] {
+			v += x
+		}
+		num += v * math.Pow(0.65, float64(r+1))
+		den += v
+	}
+	want := math.Round(num/den*1e6) / 1e6
+	if got := factor["api-edge->auth"]; got != want {
+		t.Errorf("api-edge->auth: got %v, want %v (per-attempt loss was 0.65)", got, want)
+	}
+	if got := factor["api-edge->router"]; got != 1 {
+		t.Errorf("a total-loss edge must stay 1, got %v", got)
+	}
+	if got := factor["api-edge->shared-cache"]; got <= math.Pow(0.8, 4) || got >= math.Pow(0.8, 2) {
+		t.Errorf("api-edge->shared-cache: %v not between 0.8^4 and 0.8^2", got)
+	}
+	// The per-attempt value is still the world's: world.yaml carries it.
+	if run.World.Parties[0].Dependencies[0].Loss != 0.65 {
+		t.Error("the spec's per-attempt loss must not be rewritten")
 	}
 }

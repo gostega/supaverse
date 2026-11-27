@@ -20,9 +20,9 @@ type HarnessIncident struct {
 	ImpairedService string `json:"impaired_service"`
 	WindowStart     string `json:"window_start"`
 	WindowEnd       string `json:"window_end"`
-	// Severity is the fraction of the impaired service's own function lost:
-	// a degrade's severity. Omitted for a stop or a starve, which the schema
-	// reads as 1 (a total outage).
+	// Severity is the fraction of the impaired service's own function lost,
+	// measured as value lost after retries (ADR 0007). Omitted for a stop or
+	// a starve, which the schema reads as 1 (a total outage).
 	Severity  float64       `json:"severity,omitempty"`
 	Mechanism string        `json:"mechanism"`
 	Actual    HarnessActual `json:"actual"`
@@ -64,7 +64,7 @@ func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIn
 		}
 		row := HarnessIncident{
 			ID: inc.ID, ImpairedService: inc.Service, Mechanism: mechanism(w, specInc, inc),
-			Severity: degradeSeverity(specInc.Fault),
+			Severity: degradeSeverity(run, specInc.Fault),
 			Actual:   HarnessActual{Metric: w.Metric, Units: map[string]float64{}, Source: "supaverse truth log, level 0 (computed)"},
 			Notes:    inc.Title,
 		}
@@ -117,11 +117,14 @@ func CheckTolerance(b *spec.Backtest, rows []HarnessIncident) error {
 	return nil
 }
 
-// degradeSeverity is the fault's severity when it is a degrade and partial,
-// else 0 so the field is omitted.
-func degradeSeverity(f spec.Fault) float64 {
+// degradeSeverity is a partial degrade's severity as a post-incident review
+// would measure it at the target: the value-weighted share of value lost
+// after retries (ADR 0007), not the per-attempt share the spec declares. A
+// stop or a starve is total and returns 0 so the field is omitted, which the
+// schema reads as 1.
+func degradeSeverity(run *gen.Run, f spec.Fault) float64 {
 	if f.Kind == spec.FaultDegrade && f.Severity > 0 && f.Severity < 1 {
-		return f.Severity
+		return effectiveFraction(run, f.Target, f.Severity)
 	}
 	return 0
 }

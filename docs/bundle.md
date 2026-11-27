@@ -84,9 +84,14 @@ and a bundle is immutable.
   the observer's boundary is `<party>.<system>`, exported as an external
   boundary node with no outgoing edges.
 - **The answer key is still an estimate's input, not its output.** The values
-  in `registers/` are the world's mechanics (an edge's true loss fraction, a
-  party's failover share); nothing in `registers/` is computed the way the
-  consumer computes it (ADR 0003).
+  in `registers/` are the world's measured outcomes (an edge's share of value
+  lost after retries, a party's failover share); nothing in `registers/` is
+  computed the way the consumer computes it (ADR 0003).
+- **Every exported fraction is value lost after retries** (ADR 0007): an
+  edge's `impact_factor` and a degrade's `severity` in `<side>/incidents.json`
+  are the value-weighted share of value that did not complete, over the
+  parties whose traffic crosses that edge or target. The spec's per-attempt
+  `loss` and `severity` stay in `world.yaml` and in `incidents/<id>.json`.
 - **All timestamps UTC**, with an explicit offset, in every file.
 - **No real endpoints, BINs, or identifiers** anywhere in a bundle.
 

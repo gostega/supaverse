@@ -49,7 +49,8 @@ not exist; ADR 0006 records how it should be built.
   as `incidents.json`; the tolerance it is scored against is declared in the
   world spec before any run. `registers/` is the answer key and still yields a wrong
   estimate where the estimator's model is weaker than the world's; that gap
-  is the product.
+  is the product. Every fraction in it is the world's measured outcome after
+  retries, never the spec's per-attempt parameter (ADR 0007).
 - **Actors are data, not goroutines.** A scheduler pops due actors; a bounded
   worker pool does their I/O; late intents are logged, never silently
   delayed (ADR 0006).

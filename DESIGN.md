@@ -238,9 +238,8 @@ Estimate over the perfect registers against truth, by incident:
 - The control case reproduces exactly, which is the bar blast-radius's design
   sets before anything else it says is trusted.
 - The estimator has no notion of **retries**: a 0.65 edge loses 0.65 of the
-  volume in its model and 0.65^(r+1) in the world's. Whether a usage-row or
-  edge field for retry behaviour belongs in blast-radius is now a question
-  with a number attached.
+  volume in its model and 0.65^(r+1) in the world's. Settled on the bundle's
+  side by ADR 0007: the registers carry the outcome after retries.
 - The estimator's query is binary ("service X is impaired"); a **partial
   severity** has nowhere to go, so a 30 percent degradation scores as total
   loss. On the degraded registers the same incident scores **zero**, because
@@ -250,36 +249,37 @@ Estimate over the perfect registers against truth, by incident:
 - Ranking of the worst-hit parties is right in every case where the edge
   exists (top-3 overlap 3/3), which is the other half of the declared bar.
 
-**Against the declared tolerance** (3× on totals, top-3 ranking, no missed
-party, five mechanisms; `spec/worlds/toy-gateway.yaml`), blast-radius's own
-harness (`core/backtest.py` at 5073670, which reads the `severity` the bundle
-now carries for a degrade) says:
+**Against the declared tolerance** (3× on totals, each actual top-3 merchant
+among the predicted worst-hit, no missed party, five mechanisms;
+`spec/worlds/toy-gateway.yaml`), blast-radius's own harness at b418d80 says:
 
-| Side | inc-0005 single_hop | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary, severity 0.3 |
+| Side | inc-0005 single_hop | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary, degrade |
 | --- | --- | --- | --- | --- | --- |
-| registers (answer key) | pass, 1.00× | fail, 3.06× | pass, 1.95× | pass, 1.00× | fail, 22.8×, ranking wrong |
-| observed (degraded) | pass, 1.37× | fail, 6.08× | pass, 1.97× | fail, ranking wrong | fail, predicted 0, 47 parties missed |
+| registers (answer key) | pass, 1.00× | pass, 1.09× | pass, 1.09× | pass, 1.00× | fail on ranking, 1.11× |
+| observed (degraded) | pass, 1.37× | fail, 6.08× | pass, 1.97× | fail on ranking, 1.30× | fail, predicted 0, 47 parties missed |
+
+The first runs scored the auth incident at 3.06× and the degrade at 22.8×
+on the answer key. Both were one definitional gap (issue 5): the bundle
+wrote the spec's per-attempt `loss` where blast-radius's `impact_factor`
+means value lost after retries. The registers now carry the measured
+outcome (ADR 0007), and the answer key's totals land within 1.11×.
+
+What the answer key still fails on is the honest residue:
+
+- **Retry habits differ by party.** At a 30% per-attempt failure a
+  mid-size retailer that retries twice loses 2.7% of its value, and a larger
+  platform that retries three times loses 0.8%. An averaged severity ranks
+  them by volume, so the third-worst-hit merchant is wrong. Whether the
+  consumer's usage register needs a per-party notion of retry behaviour is
+  now a question with a case attached.
+
+Everything else in the table is data quality, which is what `observed/` is
+for: a missing impact factor defaulting to total loss, a dropped edge
+hiding an incident, a ten-hour window shift moving the ranking.
 
 inc-0005, a half-hour stop of the API edge itself, is the one-hop control
 blast-radius's own design asks for first: it reproduces exactly on the
 answer key, and on the degraded side only the shifted window moves it.
-
-The 76× of the first run became 22.8× when blast-radius gained a severity
-input; what remains on the answer key is one definitional gap, recorded as
-issue 5: the spec's edge `loss` is a per-attempt probability and merchants
-retry, while blast-radius defines `impact_factor` as the share lost *after*
-retries. Settling which the exporter writes is the next decision.
-
-Two things the harness shows that the earlier comparison did not:
-
-- On the degraded side the ledger incident's *total* is fine (1.30×) but its
-  *ranking* is wrong, and the only degradation that touches it is the
-  shifted window. Ten hours of timezone mistake moves the window from the
-  evening peak to midday, where a different merchant is third. The ranking
-  rule catches what the ratio rule forgives.
-- The harness's "no unit with actual loss may be missed" rule turns the
-  dropped scheme edge from a bad ratio into a list of 47 named merchants,
-  which is the shape a reader can act on.
 
 ## Open questions, as decided at the kickoff
 
