@@ -80,6 +80,9 @@ func (w *World) Validate() error {
 		if p.Kind == "" {
 			bad("party %q: kind required", p.ID)
 		}
+		if p.UTCOffsetHours < -12 || p.UTCOffsetHours > 14 {
+			bad("party %q: utc_offset_hours %d not in -12..14", p.ID, p.UTCOffsetHours)
+		}
 		seenSys := map[string]bool{}
 		for _, s := range p.Systems {
 			if !idPattern.MatchString(s.ID) {
@@ -413,6 +416,21 @@ var (
 	ipLike   = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 	panLike  = regexp.MustCompile(`\b\d{13,19}\b`)
 )
+
+// LintText applies the nothing-real lint to generated prose (bundle
+// artifacts): it returns an error naming the first URL, hostname, IP address
+// or card-number-shaped digit run in s.
+func LintText(where, s string) error {
+	for _, re := range []struct {
+		re   *regexp.Regexp
+		what string
+	}{{urlLike, "a URL"}, {hostLike, "a hostname"}, {ipLike, "an IP address"}, {panLike, "a card number"}} {
+		if m := re.re.FindString(s); m != "" {
+			return fmt.Errorf("%s: %q looks like %s; nothing real in a bundle", where, m, re.what)
+		}
+	}
+	return nil
+}
 
 func lintNothingReal(w *World) []error {
 	var errs []error

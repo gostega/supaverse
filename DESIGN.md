@@ -199,7 +199,8 @@ doors are ADR 0004 and are checked by tests, not by memory.
 spec/            world spec types, strict loader, validator; spec/worlds/ the example worlds
 gen/             the statistical generator (level 0): streams, propagation, truth
 truth/           intent/outcome records and the summary format
-export/          bundle writer: observer + depth -> registers, observed, incidents, truth;
+export/          bundle writer: observer + depth -> registers, observed, incidents, truth,
+                 artifacts (the organisation's documents, ADR 0008);
                  export/schema/blastradius/ the consumer's schemas, vendored and pinned
 cmd/supaverse/   the CLI: check, bundle
 bundles/         committed fixture bundles (the toy world); regenerated and compared by tests

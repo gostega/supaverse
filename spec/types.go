@@ -109,6 +109,10 @@ type Party struct {
 	ID   string `yaml:"id" json:"id"`
 	Kind string `yaml:"kind" json:"kind"` // gateway | merchant | bank | scheme | consumer | team
 	Name string `yaml:"name" json:"name,omitempty"`
+	// UTCOffsetHours is the party's local time, used only to write its own
+	// documents (bundle artifacts/) the way its people would. Every
+	// timestamp in data stays UTC.
+	UTCOffsetHours int `yaml:"utc_offset_hours" json:"utc_offset_hours,omitempty"`
 	// Systems the party runs. Present at every level as data; only run as
 	// real services at level 3 and above.
 	Systems      []System     `yaml:"systems" json:"systems"`

@@ -304,3 +304,108 @@ func TestExplicitMechanismWins(t *testing.T) {
 		t.Fatalf("got %q", key[0].Mechanism)
 	}
 }
+
+func toyArtifacts(t *testing.T) (*gen.Run, *Registers, []Incident, []Applied, map[string]string) {
+	t.Helper()
+	run := toyRun(t)
+	regs, incidents, _ := Build(run)
+	observed, obsInc, applied, err := Degrade(run.World, run.Seed, regs, incidents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs, err := Artifacts(run, observed, obsInc, applied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run, observed, obsInc, applied, docs
+}
+
+// The documents are where the organisation's recorded windows came from: a
+// PIR's times, read in the zone it names, are exactly the observed window.
+func TestPIRWindowIsTheRecordedWindow(t *testing.T) {
+	_, _, obsInc, _, docs := toyArtifacts(t)
+	for _, inc := range obsInc {
+		pir := docs["pirs/"+inc.ID+".md"]
+		if !strings.Contains(pir, "All times UTC+10.") {
+			t.Fatalf("%s: zone label missing:\n%s", inc.ID, pir)
+		}
+		start, _ := time.Parse(time.RFC3339, inc.Window.Start)
+		local := start.Add(10 * time.Hour)
+		want := local.Format("Monday 2 January 2006") + ", between " + local.Format("15:04")
+		if !strings.Contains(pir, want) {
+			t.Errorf("%s: PIR does not record the observed window (%s):\n%s", inc.ID, want, pir)
+		}
+	}
+}
+
+// Nothing in the documents is ahead of observed/: a dependency the
+// drop_edges degradation removed is missing from its team's page, and an
+// edge whose impact factor was lost says so.
+func TestWikiFollowsTheObservedRegisters(t *testing.T) {
+	_, observed, _, applied, docs := toyArtifacts(t)
+	var dropped []string
+	for _, a := range applied {
+		if a.Kind == spec.DegradeDropEdges {
+			for _, e := range a.Details["dropped"].([]string) {
+				dropped = append(dropped, e)
+			}
+		}
+	}
+	if len(dropped) == 0 {
+		t.Fatal("the toy world should drop at least one edge")
+	}
+	names := map[string]string{}
+	owner := map[string]string{}
+	for _, s := range observed.Services {
+		names[s.ID], owner[s.ID] = s.Name, s.Owner
+	}
+	for _, e := range dropped {
+		parts := strings.SplitN(e, "->", 2)
+		page := docs["wiki/"+owner[parts[0]]+".md"]
+		section := page[strings.Index(page, "## "+names[parts[0]]):]
+		if next := strings.Index(section[3:], "\n## "); next >= 0 {
+			section = section[:next+3]
+		}
+		if strings.Contains(section, "- "+names[parts[1]]+" (") {
+			t.Errorf("dropped edge %s still on the wiki:\n%s", e, section)
+		}
+	}
+	unmeasured := 0
+	for _, d := range observed.Dependencies {
+		if d.ImpactFactor == nil {
+			unmeasured++
+		}
+	}
+	got := 0
+	for _, p := range docs {
+		got += strings.Count(p, "impact not measured")
+	}
+	if got != unmeasured {
+		t.Errorf("%d edges without an impact factor, %d say so on the wiki", unmeasured, got)
+	}
+}
+
+func TestExactlyOneDisputedEndTime(t *testing.T) {
+	_, _, _, _, docs := toyArtifacts(t)
+	n := 0
+	for path, body := range docs {
+		if strings.HasPrefix(path, "pirs/") && strings.Contains(body, "end time is disputed") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d PIRs dispute their end time, want 1", n)
+	}
+}
+
+func TestArtifactsAreLinted(t *testing.T) {
+	if err := spec.LintText("x", "see the status page at status.somewhere.com"); err == nil {
+		t.Fatal("LintText should reject a hostname")
+	}
+	_, _, _, _, docs := toyArtifacts(t)
+	for _, want := range []string{"README.md", "severity.md", "config/provisioning.csv", "pirs/inc-0001.md", "chat/inc-0001.md"} {
+		if docs[want] == "" {
+			t.Errorf("artifacts/%s missing", want)
+		}
+	}
+}

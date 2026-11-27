@@ -1,4 +1,4 @@
-supaverse_version: 0.2.0
+supaverse_version: 0.3.0
 seed: 20261008
 observer: gateway
 depth: 1
@@ -130,6 +130,7 @@ spec:
     - id: gateway
       kind: gateway
       name: Toy Gateway
+      utc_offset_hours: 10
       systems:
         - id: api-edge
           name: Payments API edge
@@ -227,6 +228,7 @@ spec:
     - id: scheme
       kind: scheme
       name: Card scheme
+      utc_offset_hours: 0
       systems:
         - id: network
           name: Scheme network

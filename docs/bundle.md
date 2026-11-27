@@ -19,6 +19,9 @@ bundles. A bundle is a directory:
   incidents/       one file per incident: what was injected, UTC window, the
                    register id of the service to query, the impairment reached
   truth/           log.jsonl and one <incident>.summary.json per incident
+  artifacts/       the organisation's own documents, written from the observed view:
+                   severity.md, wiki/<team>.md, pirs/<incident>.md, chat/<incident>.md,
+                   config/provisioning.csv, README.md (ADR 0008)
 ```
 
 An incident appears in three places, with different jobs. **The consumer's
@@ -88,7 +91,13 @@ and a bundle is immutable.
   party's failover share); nothing in `registers/` is computed the way the
   consumer computes it (ADR 0003).
 - **All timestamps UTC**, with an explicit offset, in every file.
-- **No real endpoints, BINs, or identifiers** anywhere in a bundle.
+- **No real endpoints, BINs, or identifiers** anywhere in a bundle; the
+  artifacts are linted for them before the bundle is written.
+- **`artifacts/` is never ahead of `observed/`.** A document carries exactly
+  the degradations the observed registers do (a dropped edge is missing from
+  the wiki, a shifted window is how the PIR records the time) and names no
+  register id `observed/` lacks. It is what an adopter starts from; it is
+  scored against `truth/` like everything else.
 
 ## Truth log
 

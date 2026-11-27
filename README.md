@@ -19,7 +19,7 @@ The contract between them is the [world bundle](docs/bundle.md).
 make test
 go run ./cmd/supaverse check  spec/worlds/toy-gateway.yaml
 go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/toy --seed 42
-ls /tmp/toy            # world.yaml registers/ observed/ incidents/ truth/
+ls /tmp/toy            # world.yaml registers/ observed/ incidents/ truth/ artifacts/
 make backtest          # with ../blast-radius checked out: its harness over the bundle, both sides
 ```
 
@@ -36,8 +36,11 @@ make backtest          # with ../blast-radius checked out: its harness over the 
 - `export/` — registers in blast-radius's shape, validated against its
   vendored schemas; the harness inputs beside them (`incidents.json` with the
   truth as `actual`, the tolerance the world declared); a degraded
-  `observed/` copy with every degradation recorded; incidents; truth.
-  Byte-stable by construction.
+  `observed/` copy with every degradation recorded; incidents; truth; and
+  `artifacts/`, the organisation's own documents (wiki, post-incident
+  reviews, incident chat, provisioning export, severity framework) written
+  from the observed view so they carry the same gaps. Byte-stable by
+  construction.
 - `bundles/toy-gateway/` — the committed fixture: fifty merchants, a six-
   service gateway, four incidents. Regenerated and compared by the tests.
 - `scripts/backtest.sh` — runs blast-radius's backtest harness over a

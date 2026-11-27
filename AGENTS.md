@@ -69,7 +69,7 @@ not exist; ADR 0006 records how it should be built.
 spec/        types, strict loader, validator; spec/worlds/toy-gateway.yaml
 gen/         level 0: streams (rng.go), fault propagation (propagate.go), generation and truth (gen.go)
 truth/       the record and summary formats
-export/      registers in blast-radius's shape, degradations, schema validation, bundle writer
+export/      registers in blast-radius's shape, degradations, schema validation, artifacts, bundle writer
 cmd/supaverse/   check | bundle
 bundles/     committed fixture bundle(s); tests regenerate and compare bytes
 scripts/     backtest.sh: blast-radius's harness over a bundle, both sides
