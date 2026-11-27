@@ -1,0 +1,13 @@
+[
+  {"service_id":"api-gateway","depends_on_id":"auth","kind":"auth","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"},
+  {"service_id":"api-gateway","depends_on_id":"app","kind":"service_call","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"},
+  {"service_id":"auth","depends_on_id":"idp.sso","kind":"service_call","impact_factor":0.649732,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z","notes":"Sessions already issued keep working; only new sign-ins and refreshes need the identity provider"},
+  {"service_id":"auth","depends_on_id":"secret-store","kind":"data","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"},
+  {"service_id":"app","depends_on_id":"postgres","kind":"data","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"},
+  {"service_id":"app","depends_on_id":"search","kind":"service_call","impact_factor":0.015741,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z","notes":"Most pages render without search results"},
+  {"service_id":"app","depends_on_id":"job-queue","kind":"shared_infrastructure","impact_factor":0.075391,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z","notes":"Writes that enqueue background work fail when the queue is full"},
+  {"service_id":"export-worker","depends_on_id":"job-queue","kind":"shared_infrastructure","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"},
+  {"service_id":"export-worker","depends_on_id":"postgres","kind":"data","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"},
+  {"service_id":"cron","depends_on_id":"secret-store","kind":"data","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"},
+  {"service_id":"cron","depends_on_id":"job-queue","kind":"service_call","impact_factor":1,"source":"observed_traffic","confidence":"observed","last_verified_at":"2026-10-05T00:00:00Z"}
+]

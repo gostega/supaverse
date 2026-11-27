@@ -80,6 +80,10 @@ and a bundle is immutable.
 - **`backtest_tolerance.json` is the world's declaration**, written from the
   spec's `backtest` block, so it exists before any run. The toy world
   declares a bar it does not yet meet; that is the point.
+- **Volume buckets** are as long as the world's `horizon.bucket_hours` says
+  (hourly by default, daily for `tenancy-saas`). Generation and truth are
+  always hourly; only `exposure_unit_volume.json` is aggregated, the way an
+  organisation whose warehouse keeps daily totals would see its volume.
 - **Register ids** are the observer's own system ids, bare; a system beyond
   the observer's boundary is `<party>.<system>`, exported as an external
   boundary node with no outgoing edges.

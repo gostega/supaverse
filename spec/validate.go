@@ -57,6 +57,18 @@ func (w *World) Validate() error {
 	if w.Horizon.Hours <= 0 {
 		bad("horizon.hours: must be positive")
 	}
+	if bh := w.Horizon.BucketHours; bh != 0 {
+		if 24%bh != 0 || bh < 1 {
+			bad("horizon.bucket_hours: %d must divide a day (1, 2, 3, 4, 6, 8, 12 or 24)", bh)
+		} else {
+			if w.Horizon.Hours%bh != 0 {
+				bad("horizon.bucket_hours: %d does not divide horizon.hours %d", bh, w.Horizon.Hours)
+			}
+			if st := w.Horizon.Start; !st.IsZero() && (st.Hour()%bh != 0 || st.Minute() != 0 || st.Second() != 0) {
+				bad("horizon.start: must fall on a %d-hour bucket boundary", bh)
+			}
+		}
+	}
 	if w.Metric == "" {
 		bad("metric: required")
 	}

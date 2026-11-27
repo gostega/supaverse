@@ -39,7 +39,10 @@ make backtest          # with ../blast-radius checked out: its harness over the 
   `observed/` copy with every degradation recorded; incidents; truth.
   Byte-stable by construction.
 - `bundles/toy-gateway/` — the committed fixture: fifty merchants, a six-
-  service gateway, four incidents. Regenerated and compared by the tests.
+  service gateway, five incidents. Regenerated and compared by the tests.
+- `bundles/tenancy-saas/` — the second fixture, deliberately not payments:
+  forty tenants of a SaaS platform, a request count as the metric, daily
+  volume buckets, an identity provider at the boundary, six incidents.
 - `scripts/backtest.sh` — runs blast-radius's backtest harness over a
   bundle, on the answer key and on the degraded registers, and reports its
   verdict against the tolerance the world declared.

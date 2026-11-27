@@ -153,19 +153,63 @@ func TestBoundaryNodeNamedWhenPartyHasNoName(t *testing.T) {
 	}
 }
 
-// The committed fixture is what consumers read; regenerating it must give
-// the same bytes. If this fails after a deliberate change to generation,
-// bump internal/version and run `make bundles`.
-func TestCommittedBundleIsCurrent(t *testing.T) {
-	fixture := "../bundles/toy-gateway"
-	if _, err := os.Stat(fixture); err != nil {
-		t.Skip("no committed bundle yet")
+// The committed fixtures are what consumers read; regenerating each from
+// spec/worlds/<name>.yaml must give the same bytes. If this fails after a
+// deliberate change to generation, bump internal/version and run `make
+// bundles`.
+func TestCommittedBundlesAreCurrent(t *testing.T) {
+	entries, err := os.ReadDir("../bundles")
+	if err != nil {
+		t.Skip("no committed bundles")
 	}
-	dir := t.TempDir()
-	if err := Write(toyRun(t), dir, false); err != nil {
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		n++
+		t.Run(e.Name(), func(t *testing.T) {
+			w, err := spec.Load("../spec/worlds/" + e.Name() + ".yaml")
+			if err != nil {
+				t.Fatalf("bundles/%s has no world spec: %v", e.Name(), err)
+			}
+			run, err := gen.Generate(w, w.Seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			if err := Write(run, dir, false); err != nil {
+				t.Fatal(err)
+			}
+			compareTrees(t, "../bundles/"+e.Name(), dir)
+		})
+	}
+	if n < 2 {
+		t.Errorf("%d committed bundles, want both example worlds", n)
+	}
+}
+
+// Daily buckets aggregate the hourly series: each row is the sum of its 24
+// hours, rows tile the horizon, and the truth underneath is unchanged.
+func TestDailyBucketsSumTheHourlySeries(t *testing.T) {
+	w, err := spec.Load("../spec/worlds/tenancy-saas.yaml")
+	if err != nil {
 		t.Fatal(err)
 	}
-	compareTrees(t, fixture, dir)
+	run, _ := gen.Generate(w, w.Seed)
+	regs, _, _ := Build(run)
+	if got, want := len(regs.Volume), len(run.Units)*w.Horizon.Hours/24; got != want {
+		t.Fatalf("%d volume rows, want %d (one per tenant per day)", got, want)
+	}
+	u := run.Units[0]
+	var day0 float64
+	for h := 0; h < 24; h++ {
+		day0 += u.Volume["workspace"][h]
+	}
+	row := regs.Volume[0]
+	if row.ExposureUnitID != u.ID || row.Value != day0 || row.PeriodStart != "2026-10-05T00:00:00Z" || row.PeriodEnd != "2026-10-06T00:00:00Z" {
+		t.Errorf("first row %+v, want %s day 0 = %v", row, u.ID, day0)
+	}
 }
 
 func compareTrees(t *testing.T, a, b string) {

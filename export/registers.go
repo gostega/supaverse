@@ -178,10 +178,18 @@ func Build(run *gen.Run) (*Registers, []Incident, error) {
 				row.Notes = u.Fallback.Note
 			}
 			regs.Usage = append(regs.Usage, row)
-			for b, t := range run.Buckets {
+			// Volume rows at the world's bucket length (horizon.bucket_hours);
+			// the hourly series underneath is what the truth is computed on.
+			bh := w.Horizon.Bucket()
+			for b := 0; b < len(run.Buckets); b += bh {
+				var v float64
+				for h := b; h < b+bh && h < len(run.Buckets); h++ {
+					v += u.Volume[pid][h]
+				}
+				t := run.Buckets[b]
 				regs.Volume = append(regs.Volume, VolumeRow{
-					ExposureUnitID: u.ID, Metric: prod.Metric, Value: u.Volume[pid][b],
-					PeriodStart: ts(t), PeriodEnd: ts(t.Add(time.Hour)), Scope: "owned", Source: "adapter_query",
+					ExposureUnitID: u.ID, Metric: prod.Metric, Value: v,
+					PeriodStart: ts(t), PeriodEnd: ts(t.Add(time.Duration(bh) * time.Hour)), Scope: "owned", Source: "adapter_query",
 				})
 			}
 		}

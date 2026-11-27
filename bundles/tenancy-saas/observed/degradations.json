@@ -1,0 +1,69 @@
+[
+  {
+    "kind": "drop_edges",
+    "fraction": 0.15,
+    "note": "Part of the dependency map was never written down",
+    "changed": 1,
+    "details": {
+      "dropped": [
+        "api-gateway->auth"
+      ]
+    }
+  },
+  {
+    "kind": "impact_unknown",
+    "fraction": 0.5,
+    "note": "Only one soft dependency was ever measured",
+    "changed": 3,
+    "details": {
+      "edges": [
+        "auth->idp.sso",
+        "app->search",
+        "app->job-queue"
+      ]
+    }
+  },
+  {
+    "kind": "provisioned_only",
+    "fraction": 0.4,
+    "note": "Tenant-to-feature mapping comes from the billing plan, not from traffic",
+    "changed": 15,
+    "details": {
+      "rows": [
+        "t-0007/api-gateway",
+        "t-0009/api-gateway",
+        "t-0010/api-gateway",
+        "t-0011/api-gateway",
+        "t-0012/api-gateway",
+        "t-0013/api-gateway",
+        "t-0015/api-gateway",
+        "t-0016/api-gateway",
+        "t-0017/api-gateway",
+        "t-0019/api-gateway",
+        "t-0022/api-gateway",
+        "t-0027/api-gateway",
+        "t-0037/api-gateway",
+        "t-0038/api-gateway",
+        "t-0039/api-gateway"
+      ]
+    }
+  },
+  {
+    "kind": "skew_last_verified",
+    "days": 60,
+    "note": "The dependency map was last reviewed two months ago",
+    "changed": 50
+  },
+  {
+    "kind": "wrong_scope",
+    "fraction": 0.2,
+    "note": "Some usage exports mix tenants' own API traffic with the platform's",
+    "changed": 38
+  },
+  {
+    "kind": "shift_incident",
+    "hours": 1,
+    "note": "Windows were recorded in British Summer Time and labelled UTC",
+    "changed": 6
+  }
+]
