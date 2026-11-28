@@ -1,0 +1,8 @@
+[
+  {"service_id":"api-gateway","stated_tier":1,"source":"document"},
+  {"service_id":"app","stated_tier":1,"source":"document"},
+  {"service_id":"export-worker","stated_tier":3,"source":"document"},
+  {"service_id":"job-queue","stated_tier":3,"source":"document"},
+  {"service_id":"postgres","stated_tier":1,"source":"document"},
+  {"service_id":"search","stated_tier":2,"source":"document"}
+]

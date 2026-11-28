@@ -50,6 +50,19 @@ type World struct {
 type Horizon struct {
 	Start time.Time `yaml:"start" json:"start"`
 	Hours int       `yaml:"hours" json:"hours,omitempty"`
+	// BucketHours is the length of the volume buckets the registers export:
+	// 1 (the default) for hourly, 24 for daily. Generation and truth stay
+	// hourly whatever it says; only exposure_unit_volume is aggregated, the
+	// way an organisation whose warehouse keeps daily totals would see it.
+	BucketHours int `yaml:"bucket_hours,omitempty" json:"bucket_hours,omitempty"`
+}
+
+// Bucket is the exported volume bucket length in hours.
+func (h Horizon) Bucket() int {
+	if h.BucketHours <= 0 {
+		return 1
+	}
+	return h.BucketHours
 }
 
 // Fidelity is the fidelity map: a default level and per-party overrides.

@@ -1,0 +1,20 @@
+{
+  "id": "inc-0002",
+  "title": "Search degraded",
+  "fault": {
+    "kind": "degrade",
+    "target": "platform/search",
+    "severity": 0.5
+  },
+  "window": {
+    "start": "2026-10-05T14:00:00Z",
+    "end": "2026-10-05T16:00:00Z"
+  },
+  "time_mode": "computed",
+  "service": "search",
+  "impaired": {
+    "api-gateway": 0.15,
+    "app": 0.15,
+    "search": 0.5
+  }
+}

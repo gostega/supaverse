@@ -28,7 +28,7 @@
         "minimum": 0,
         "maximum": 1,
         "default": 1.0,
-        "description": "Fraction of the dependent's volume at risk when this dependency fails. Real outages are frequently partial - retries and fallback paths mean a broken dependency may cut traffic by a fraction rather than entirely. Default 1.0 assumes total loss; lower it only with evidence, and record that evidence in notes."
+        "description": "Fraction of the dependent's VOLUME LOST when this dependency fails, after retries and fallbacks have done what they do: value that did not complete divided by value attempted through this edge during a past incident. This is not the share of requests that failed at the time (a PIR's '65% of requests failing' is per attempt; with retries the value actually lost is less). If the request-failure share is all you have, enter it, mark the row confidence 'asserted' and say so in notes; the backtest will show the overstatement and a reconciled figure from finance replaces it. Default 1.0 assumes total loss. Notes are never read by the engine: a percentage that lives only in notes has no effect."
       },
       "source": { "$ref": "common.schema.json#/$defs/source" },
       "confidence": { "$ref": "common.schema.json#/$defs/confidence" },

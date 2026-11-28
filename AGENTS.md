@@ -49,7 +49,8 @@ not exist; ADR 0006 records how it should be built.
   as `incidents.json`; the tolerance it is scored against is declared in the
   world spec before any run. `registers/` is the answer key and still yields a wrong
   estimate where the estimator's model is weaker than the world's; that gap
-  is the product.
+  is the product. Every fraction in it is the world's measured outcome after
+  retries, never the spec's per-attempt parameter (ADR 0007).
 - **Actors are data, not goroutines.** A scheduler pops due actors; a bounded
   worker pool does their I/O; late intents are logged, never silently
   delayed (ADR 0006).
@@ -66,12 +67,12 @@ not exist; ADR 0006 records how it should be built.
 ## Layout
 
 ```
-spec/        types, strict loader, validator; spec/worlds/toy-gateway.yaml
+spec/        types, strict loader, validator; spec/worlds/{toy-gateway,tenancy-saas}.yaml
 gen/         level 0: streams (rng.go), fault propagation (propagate.go), generation and truth (gen.go)
 truth/       the record and summary formats
 export/      registers in blast-radius's shape, degradations, schema validation, artifacts, bundle writer
 cmd/supaverse/   check | bundle
-bundles/     committed fixture bundle(s); tests regenerate and compare bytes
+bundles/     one committed fixture bundle per example world; tests regenerate and compare bytes
 scripts/     backtest.sh: blast-radius's harness over a bundle, both sides
 docs/        bundle.md, prior-art.md, adr/
 ```
@@ -82,7 +83,7 @@ docs/        bundle.md, prior-art.md, adr/
 make test                  # go vet, go test ./... (includes the committed-bundle byte check)
 make check                 # supaverse check on every example world
 make bundles               # regenerate bundles/ after a deliberate generation change + version bump
-make backtest              # blast-radius's harness over bundles/toy-gateway, both sides (needs ../blast-radius at the PIN commit)
+make backtest              # blast-radius's harness over every committed bundle, both sides (needs ../blast-radius at the PIN commit)
 go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/w --seed 42
 ```
 

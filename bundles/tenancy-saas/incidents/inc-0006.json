@@ -1,0 +1,20 @@
+{
+  "id": "inc-0006",
+  "title": "Secret store unavailable",
+  "fault": {
+    "kind": "stop",
+    "target": "platform/secret-store"
+  },
+  "window": {
+    "start": "2026-10-07T12:00:00Z",
+    "end": "2026-10-07T12:30:00Z"
+  },
+  "time_mode": "computed",
+  "service": "secret-store",
+  "impaired": {
+    "api-gateway": 1,
+    "auth": 1,
+    "cron": 1,
+    "secret-store": 1
+  }
+}

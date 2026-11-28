@@ -1,0 +1,15 @@
+{
+  "max_ratio": 3,
+  "ranking_top_n": 3,
+  "min_incidents": 6,
+  "required_mechanisms": [
+    "single_hop",
+    "partial",
+    "shared_infrastructure",
+    "total",
+    "boundary"
+  ],
+  "declared_at": "2026-11-27T12:00:00Z",
+  "declared_by": "tenancy-saas world spec",
+  "rationale": "The toy gateway's bar, unchanged, so the two worlds score the same estimator against the same standard."
+}

@@ -34,10 +34,30 @@
           "units": {
             "type": "object",
             "additionalProperties": { "type": "number", "minimum": 0 },
-            "description": "Actual lost volume per exposure unit over the window. Units with zero loss may be listed as 0 to say so explicitly."
+            "description": "Actual lost volume per exposure unit over the window, for the units you have figures for. Most organisations have a reconciled total plus the few worst-hit names; enter those names here, the total in `total`, and set `units_complete` false. Units with zero loss may be listed as 0 to say so explicitly."
+          },
+          "total": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The incident's reconciled total lost volume, when known independently of the per-unit figures (a PIR or finance total). The backtest scores the predicted total against this; without it, against the sum of `units`."
+          },
+          "units_complete": {
+            "type": "boolean",
+            "default": true,
+            "description": "False when `units` names only some of the units that lost volume. The backtest then checks that the named worst-hit units are among the predicted worst-hit, and does not treat predicted-but-unnamed units as wrong."
           },
           "source": { "type": "string", "description": "Where these numbers came from: PIR section, warehouse query, finance reconciliation." }
         }
+      },
+      "used_for_calibration": {
+        "type": "boolean",
+        "default": false,
+        "description": "True when an impact_factor or severity in the registers was derived from this incident's reconciled total (see core.calibrate_cli). The backtest scores and shows it but it never gates: a value derived from an incident reproduces that incident by construction. Calibrate on one incident, validate on the others."
+      },
+      "reference": {
+        "type": "boolean",
+        "default": false,
+        "description": "True for an incident kept as a methodology reference rather than a validation case: one that crosses an organisational boundary, where the graph does not contain the whole path (DESIGN.md, Backtest gate). The backtest scores and shows it but it never gates, and it counts toward neither min_incidents nor required_mechanisms. Say why in notes. The flag is recorded in backtest_result.json; marking a failing in-scope incident reference to get a pass is the rationalisation the declared tolerance exists to prevent."
       },
       "notes": { "type": "string" }
     }

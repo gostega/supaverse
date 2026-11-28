@@ -3,6 +3,7 @@ package export
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,19 +153,63 @@ func TestBoundaryNodeNamedWhenPartyHasNoName(t *testing.T) {
 	}
 }
 
-// The committed fixture is what consumers read; regenerating it must give
-// the same bytes. If this fails after a deliberate change to generation,
-// bump internal/version and run `make bundles`.
-func TestCommittedBundleIsCurrent(t *testing.T) {
-	fixture := "../bundles/toy-gateway"
-	if _, err := os.Stat(fixture); err != nil {
-		t.Skip("no committed bundle yet")
+// The committed fixtures are what consumers read; regenerating each from
+// spec/worlds/<name>.yaml must give the same bytes. If this fails after a
+// deliberate change to generation, bump internal/version and run `make
+// bundles`.
+func TestCommittedBundlesAreCurrent(t *testing.T) {
+	entries, err := os.ReadDir("../bundles")
+	if err != nil {
+		t.Skip("no committed bundles")
 	}
-	dir := t.TempDir()
-	if err := Write(toyRun(t), dir, false); err != nil {
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		n++
+		t.Run(e.Name(), func(t *testing.T) {
+			w, err := spec.Load("../spec/worlds/" + e.Name() + ".yaml")
+			if err != nil {
+				t.Fatalf("bundles/%s has no world spec: %v", e.Name(), err)
+			}
+			run, err := gen.Generate(w, w.Seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			if err := Write(run, dir, false); err != nil {
+				t.Fatal(err)
+			}
+			compareTrees(t, "../bundles/"+e.Name(), dir)
+		})
+	}
+	if n < 2 {
+		t.Errorf("%d committed bundles, want both example worlds", n)
+	}
+}
+
+// Daily buckets aggregate the hourly series: each row is the sum of its 24
+// hours, rows tile the horizon, and the truth underneath is unchanged.
+func TestDailyBucketsSumTheHourlySeries(t *testing.T) {
+	w, err := spec.Load("../spec/worlds/tenancy-saas.yaml")
+	if err != nil {
 		t.Fatal(err)
 	}
-	compareTrees(t, fixture, dir)
+	run, _ := gen.Generate(w, w.Seed)
+	regs, _, _ := Build(run)
+	if got, want := len(regs.Volume), len(run.Units)*w.Horizon.Hours/24; got != want {
+		t.Fatalf("%d volume rows, want %d (one per tenant per day)", got, want)
+	}
+	u := run.Units[0]
+	var day0 float64
+	for h := 0; h < 24; h++ {
+		day0 += u.Volume["workspace"][h]
+	}
+	row := regs.Volume[0]
+	if row.ExposureUnitID != u.ID || row.Value != day0 || row.PeriodStart != "2026-10-05T00:00:00Z" || row.PeriodEnd != "2026-10-06T00:00:00Z" {
+		t.Errorf("first row %+v, want %s day 0 = %v", row, u.ID, day0)
+	}
 }
 
 func compareTrees(t *testing.T, a, b string) {
@@ -211,7 +256,10 @@ func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, obs := Harness(run, incidents, obsInc)
+	key, obs, err := Harness(run, incidents, obsInc)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := ValidateDoc("incidents.json", key); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +284,9 @@ func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
 		// Severity rides only on a partial degrade; a stop is total and the
 		// schema's default says so, so the key must be absent from the JSON.
 		raw, _ := json.Marshal(row)
-		if row.ID == "inc-0004" && (row.Severity != 0.3 || !strings.Contains(string(raw), `"severity":0.3`)) {
+		// A 0.3 per-attempt degrade, measured after retries (1 to 3 by
+		// persona), loses between 0.3^4 and 0.3^2 of value (ADR 0007).
+		if row.ID == "inc-0004" && (row.Severity < math.Pow(0.3, 4) || row.Severity > math.Pow(0.3, 2) || !strings.Contains(string(raw), `"severity":`)) {
 			t.Errorf("inc-0004: severity %v, json %s", row.Severity, raw)
 		}
 		if row.ID != "inc-0004" && strings.Contains(string(raw), `"severity"`) {
@@ -299,9 +349,119 @@ func TestExplicitMechanismWins(t *testing.T) {
 	w.Incidents[0].Mechanism = "other"
 	run, _ := gen.Generate(w, w.Seed)
 	_, incidents, _ := Build(run)
-	key, _ := Harness(run, incidents, incidents)
+	key, _, err := Harness(run, incidents, incidents)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if key[0].Mechanism != "other" {
 		t.Fatalf("got %q", key[0].Mechanism)
+	}
+}
+
+// The registers carry value lost after retries, never the spec's per-attempt
+// share (ADR 0007). The effective fraction for an edge is the value-weighted
+// mean of loss^(retries+1) over the parties whose traffic crosses it; a
+// total failure (loss 1) stays 1 because retries cannot beat it.
+func TestEdgeFactorsAreMeasuredAfterRetries(t *testing.T) {
+	run := toyRun(t)
+	regs, _, _ := Build(run)
+	factor := map[string]float64{}
+	for _, d := range regs.Dependencies {
+		factor[EdgeID(d)] = *d.ImpactFactor
+	}
+	// By hand: every merchant enters at api-edge, so every merchant's value
+	// weighs on api-edge->auth.
+	var num, den float64
+	for _, u := range run.Units {
+		r := run.World.Personas[u.Persona].Retries
+		var v float64
+		for _, x := range u.Volume["card-payments"] {
+			v += x
+		}
+		num += v * math.Pow(0.65, float64(r+1))
+		den += v
+	}
+	want := math.Round(num/den*1e6) / 1e6
+	if got := factor["api-edge->auth"]; got != want {
+		t.Errorf("api-edge->auth: got %v, want %v (per-attempt loss was 0.65)", got, want)
+	}
+	if got := factor["api-edge->router"]; got != 1 {
+		t.Errorf("a total-loss edge must stay 1, got %v", got)
+	}
+	if got := factor["api-edge->shared-cache"]; got <= math.Pow(0.8, 4) || got >= math.Pow(0.8, 2) {
+		t.Errorf("api-edge->shared-cache: %v not between 0.8^4 and 0.8^2", got)
+	}
+	// The per-attempt value is still the world's: world.yaml carries it.
+	if run.World.Parties[0].Dependencies[0].Loss != 0.65 {
+		t.Error("the spec's per-attempt loss must not be rewritten")
+	}
+}
+
+// An edge that only a product in another metric crosses is weighted by that
+// product's own traffic, so the register never mixes a per-attempt value in
+// among post-retry ones. The toy reporting product counts requests, not
+// value, and is the only traffic through reporting's edges.
+func TestSoftEdgeCrossedOnlyInAnotherMetricIsMeasured(t *testing.T) {
+	w, _ := spec.Load("../spec/worlds/toy-gateway.yaml")
+	deps := w.Parties[0].Dependencies
+	found := false
+	for i := range deps {
+		if strings.HasSuffix(deps[i].From, "reporting") && strings.HasSuffix(deps[i].On, "shared-cache") {
+			deps[i].Loss, found = 0.5, true
+		}
+	}
+	if !found {
+		t.Fatal("toy world has no reporting -> shared-cache edge")
+	}
+	run, err := gen.Generate(w, w.Seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	regs, _, err := Build(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var num, den float64
+	for _, u := range run.Units {
+		var v float64
+		for _, x := range u.Volume["reporting"] {
+			v += x
+		}
+		num += v * math.Pow(0.5, float64(w.Personas[u.Persona].Retries+1))
+		den += v
+	}
+	want := math.Round(num/den*1e6) / 1e6
+	for _, d := range regs.Dependencies {
+		if EdgeID(d) == "reporting->shared-cache" {
+			if *d.ImpactFactor != want {
+				t.Fatalf("reporting->shared-cache: got %v, want %v weighted by reporting requests (per-attempt 0.5)", *d.ImpactFactor, want)
+			}
+			return
+		}
+	}
+	t.Fatal("no reporting->shared-cache row")
+}
+
+// A soft edge no traffic crosses cannot be measured after retries, and the
+// exporter says so rather than writing the per-attempt share.
+func TestUnmeasurableSoftEdgeIsAnError(t *testing.T) {
+	w, _ := spec.Load("../spec/worlds/toy-gateway.yaml")
+	gw := &w.Parties[0]
+	ledger := ""
+	for _, d := range gw.Dependencies {
+		if strings.HasSuffix(d.On, "ledger") {
+			ledger = d.On
+		}
+	}
+	from := strings.TrimSuffix(ledger, "ledger") + "batch"
+	gw.Systems = append(gw.Systems, spec.System{ID: "batch", Name: "Nightly batch", Category: "api", Owner: "data-team"})
+	gw.Dependencies = append(gw.Dependencies, spec.Dependency{From: from, On: ledger, Kind: "data", Loss: 0.5})
+	run, err := gen.Generate(w, w.Seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Build(run); err == nil || !strings.Contains(err.Error(), "cannot be measured") {
+		t.Fatalf("want an unmeasurable-edge error, got %v", err)
 	}
 }
 

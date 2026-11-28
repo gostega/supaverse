@@ -1,0 +1,12 @@
+[
+  {"id":"api-gateway","name":"API gateway","category":"api","owner":"edge-team","source":"adapter_query"},
+  {"id":"auth","name":"Session service","category":"api","owner":"identity-team","source":"adapter_query"},
+  {"id":"app","name":"Workspace app","category":"application","owner":"product-team","source":"adapter_query"},
+  {"id":"search","name":"Search","category":"api","owner":"product-team","source":"adapter_query"},
+  {"id":"job-queue","name":"Job queue","category":"queue","owner":"platform-team","source":"adapter_query"},
+  {"id":"postgres","name":"Shared database","category":"datastore","owner":"platform-team","source":"adapter_query"},
+  {"id":"secret-store","name":"Secret store","category":"infrastructure","owner":"platform-team","source":"adapter_query"},
+  {"id":"cron","name":"Scheduler","category":"infrastructure","owner":"platform-team","source":"adapter_query"},
+  {"id":"export-worker","name":"Bulk export worker","category":"worker","owner":"data-team","source":"adapter_query"},
+  {"id":"idp.sso","name":"Identity provider: Single sign-on","category":"third_party","is_external_boundary":true,"source":"manual","notes":"Beyond Toy Workspace's boundary. No outgoing edges by construction."}
+]

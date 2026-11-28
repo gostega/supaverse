@@ -56,7 +56,10 @@ func Write(run *gen.Run, dir string, force bool) error {
 	if err != nil {
 		return err
 	}
-	key, obs := Harness(run, incidents, obsIncidents)
+	key, obs, err := Harness(run, incidents, obsIncidents)
+	if err != nil {
+		return err
+	}
 	if key == nil {
 		key, obs = []HarnessIncident{}, []HarnessIncident{}
 	}

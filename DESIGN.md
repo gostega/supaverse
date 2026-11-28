@@ -197,13 +197,14 @@ doors are ADR 0004 and are checked by tests, not by memory.
 
 ```
 spec/            world spec types, strict loader, validator; spec/worlds/ the example worlds
+                 (toy-gateway, tenancy-saas)
 gen/             the statistical generator (level 0): streams, propagation, truth
 truth/           intent/outcome records and the summary format
 export/          bundle writer: observer + depth -> registers, observed, incidents, truth,
                  artifacts (the organisation's documents, ADR 0008);
                  export/schema/blastradius/ the consumer's schemas, vendored and pinned
 cmd/supaverse/   the CLI: check, bundle
-bundles/         committed fixture bundles (the toy world); regenerated and compared by tests
+bundles/         committed fixture bundles, one per example world; regenerated and compared by tests
 scripts/         backtest.sh and compare.py: run blast-radius over a bundle, print estimate vs truth
 docs/            bundle.md (the fixture contract), prior-art.md, adr/
 emu/ parties/ faults/   not yet: levels 1+ (ADR 0006 records the architecture)
@@ -239,9 +240,8 @@ Estimate over the perfect registers against truth, by incident:
 - The control case reproduces exactly, which is the bar blast-radius's design
   sets before anything else it says is trusted.
 - The estimator has no notion of **retries**: a 0.65 edge loses 0.65 of the
-  volume in its model and 0.65^(r+1) in the world's. Whether a usage-row or
-  edge field for retry behaviour belongs in blast-radius is now a question
-  with a number attached.
+  volume in its model and 0.65^(r+1) in the world's. Settled on the bundle's
+  side by ADR 0007: the registers carry the outcome after retries.
 - The estimator's query is binary ("service X is impaired"); a **partial
   severity** has nowhere to go, so a 30 percent degradation scores as total
   loss. On the degraded registers the same incident scores **zero**, because
@@ -251,36 +251,95 @@ Estimate over the perfect registers against truth, by incident:
 - Ranking of the worst-hit parties is right in every case where the edge
   exists (top-3 overlap 3/3), which is the other half of the declared bar.
 
-**Against the declared tolerance** (3× on totals, top-3 ranking, no missed
-party, five mechanisms; `spec/worlds/toy-gateway.yaml`), blast-radius's own
-harness (`core/backtest.py` at 5073670, which reads the `severity` the bundle
-now carries for a degrade) says:
+**Against the declared tolerance** (3× on totals, each actual top-3 merchant
+among the predicted worst-hit, no missed party, five mechanisms;
+`spec/worlds/toy-gateway.yaml`), blast-radius's own harness at b418d80 says:
 
-| Side | inc-0005 single_hop | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary, severity 0.3 |
+| Side | inc-0005 single_hop | inc-0001 partial | inc-0002 shared_infrastructure | inc-0003 total | inc-0004 boundary, degrade |
 | --- | --- | --- | --- | --- | --- |
-| registers (answer key) | pass, 1.00× | fail, 3.06× | pass, 1.95× | pass, 1.00× | fail, 22.8×, ranking wrong |
-| observed (degraded) | pass, 1.37× | fail, 6.08× | pass, 1.97× | fail, ranking wrong | fail, predicted 0, 47 parties missed |
+| registers (answer key) | pass, 1.00× | pass, 1.09× | pass, 1.09× | pass, 1.00× | fail on ranking, 1.11× |
+| observed (degraded) | pass, 1.37× | fail, 6.08× | pass, 1.97× | fail on ranking, 1.30× | fail, predicted 0, 47 parties missed |
+
+The first runs scored the auth incident at 3.06× and the degrade at 22.8×
+on the answer key. Both were one definitional gap (issue 5): the bundle
+wrote the spec's per-attempt `loss` where blast-radius's `impact_factor`
+means value lost after retries. The registers now carry the measured
+outcome (ADR 0007), and the answer key's totals land within 1.11×.
+
+What the answer key still fails on is the honest residue:
+
+- **Retry habits differ by party.** At a 30% per-attempt failure a
+  mid-size retailer that retries twice loses 2.7% of its value, and a larger
+  platform that retries three times loses 0.8%. An averaged severity ranks
+  them by volume, so the third-worst-hit merchant is wrong. Whether the
+  consumer's usage register needs a per-party notion of retry behaviour is
+  now a question with a case attached.
+
+Everything else in the table is data quality, which is what `observed/` is
+for: a missing impact factor defaulting to total loss, a dropped edge
+hiding an incident, a ten-hour window shift moving the ranking.
 
 inc-0005, a half-hour stop of the API edge itself, is the one-hop control
 blast-radius's own design asks for first: it reproduces exactly on the
 answer key, and on the degraded side only the shifted window moves it.
 
-The 76× of the first run became 22.8× when blast-radius gained a severity
-input; what remains on the answer key is one definitional gap, recorded as
-issue 5: the spec's edge `loss` is a per-attempt probability and merchants
-retry, while blast-radius defines `impact_factor` as the share lost *after*
-retries. Settling which the exporter writes is the next decision.
+## The second world: a multi-tenant SaaS platform
 
-Two things the harness shows that the earlier comparison did not:
+`spec/worlds/tenancy-saas.yaml` (issue 3) is deliberately not payments:
+forty tenants rather than merchants, `request_count` rather than currency,
+volume exported in **daily** buckets (`horizon.bucket_hours: 24`), an
+identity provider as the external boundary, a job queue and a shared
+database as shared infrastructure, a tier-1 billing run that depends on a
+scheduler and a secret store the stated framework never ranks, and a degrade
+inside the observer's boundary. Same declared bar as the toy world.
 
-- On the degraded side the ledger incident's *total* is fine (1.30×) but its
-  *ranking* is wrong, and the only degradation that touches it is the
-  shifted window. Ten hours of timezone mistake moves the window from the
-  evening peak to midday, where a different merchant is third. The ranking
-  rule catches what the ratio rule forgives.
-- The harness's "no unit with actual loss may be missed" rule turns the
-  dropped scheme edge from a bad ratio into a list of 47 named merchants,
-  which is the shape a reader can act on.
+| Side | single_hop gateway | partial search degrade | shared_infrastructure queue | total database | boundary identity provider | total secret store |
+| --- | --- | --- | --- | --- | --- | --- |
+| registers, hourly control | pass, 1.00× | fail on ranking, 2.62× under | fail on ranking, 1.09× | pass, 1.00× | fail on ranking, 1.02× | pass, 1.00× |
+| registers (daily) | pass, 1.50× under | fail, 3.98× under | fail on ranking, 1.58× under | fail on ranking, 1.47× under | fail on ranking, 1.38× under | pass, 1.42× under |
+| observed (daily) | pass, 1.50× under | fail, 16× over | fail, 8.4× over | fail on ranking | fail, predicted 0 | fail, predicted 0 |
+
+The hourly control is the same world and seed with `bucket_hours` removed,
+so the only difference from the committed bundle is how volume is
+bucketed. Reproduce it by deleting that line from a copy of the spec,
+`supaverse bundle` into a scratch directory, and `scripts/backtest.sh` over
+it. Comparing the first two rows separates what the daily buckets cost from
+what the estimator's model costs regardless of them.
+
+What it shows that the toy world could not:
+
+- **Daily buckets cost the total outages 1.4× to 1.5×, and only that.**
+  The estimator spreads a day's volume evenly across 24 hours; the incidents
+  fall in the European working day, where tenants run at roughly 1.5× their
+  daily average. With hourly volume the same outages land at 1.00× to
+  1.02×. The buckets also break one ranking (the database outage, fixed by
+  hourly volume), because daily totals hide when each tenant's traffic
+  happens.
+- **Averaged post-retry fractions do not chain, and retry habits differ.**
+  The search degrade reaches tenants through a soft edge, so the estimator
+  multiplies two measured fractions (the degrade's severity and the edge's
+  factor), each averaged over tenants with one to four retries. Tenants who
+  retry once lose far more than the product of averages says: 2.62× low
+  with hourly volume, 3.98× with the bucket effect on top. The job-queue and
+  identity-provider rankings fail the same way with perfect hourly data:
+  each sits behind one soft edge (0.5 and 0.9) and one averaged factor. That
+  is the toy world's retry residue (*First findings*) in a second world, so
+  whether blast-radius's usage register needs a per-party notion of retry
+  behaviour is now a two-world question.
+- **A one-hour timezone slip is invisible on daily buckets.** The world's
+  `shift_incident` moves every recorded window by an hour, and on totals the
+  observed side predicts exactly what the answer key does (701,541 for the
+  gateway stop): a pro-rata estimator over daily volume only notices a shift
+  that moves a window across midnight, and none of these does. An
+  organisation whose warehouse keeps daily totals cannot be hurt by a
+  timezone mistake in its incident records, and cannot detect one either.
+- **One dropped edge can hide two incidents.** The degradation that removed
+  the gateway's dependency on the session service took both the identity
+  provider outage and the secret-store outage off the estimator's graph:
+  predicted zero for both, every tenant missed.
+- **Derivation finds the unglamorous tier-1 services.** blast-radius's tier
+  derivation puts the scheduler and the secret store at tier 1 (unlisted in
+  the framework) and the job queue at tier 1 (stated 3).
 
 ## Open questions, as decided at the kickoff
 

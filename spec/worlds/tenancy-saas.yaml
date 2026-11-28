@@ -1,0 +1,184 @@
+# A multi-tenant SaaS platform and its tenants: the second world, chosen to
+# exercise what the toy gateway cannot (issue 3).
+#
+#   - the exposure unit is a tenant, not a merchant;
+#   - the world's metric is a count (requests), not currency, so every
+#     persona's ticket is one request and its hourly_value is a request rate;
+#   - volume is exported in daily buckets, so a half-hour incident inside a
+#     day is priced by the estimator pro rata while the truth follows the
+#     tenants' working-hours curve;
+#   - the boundary dependency is a supplier (an identity provider), not a
+#     card scheme;
+#   - shared_infrastructure is a job queue and a database, not a cache;
+#   - a tier-1 process depends on a cron and a secret store, which the stated
+#     framework does not rank at all;
+#   - a degrade sits inside the observer's boundary.
+#
+# NOTHING REAL. Every name here is invented.
+
+version: 1
+name: tenancy-saas
+title: A multi-tenant SaaS platform and its tenants
+seed: 20261127
+horizon:
+  start: 2026-10-05T00:00:00Z     # a Monday
+  hours: 96
+  bucket_hours: 24
+metric: request_count
+observer: platform
+depth: 1
+fidelity:
+  default: 0
+
+curves:
+  working-hours:
+    #        0    1    2    3    4    5    6    7    8    9   10   11   12   13   14   15   16   17   18   19   20   21   22   23
+    hourly: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.5, 1.2, 1.8, 2.0, 2.0, 1.6, 1.8, 2.0, 1.9, 1.7, 1.2, 0.6, 0.4, 0.3, 0.2, 0.2, 0.1]
+    #        Mon  Tue  Wed  Thu  Fri  Sat  Sun
+    weekly: [1.1, 1.2, 1.2, 1.1, 1.0, 0.2, 0.2]
+  follow-the-sun:
+    hourly: [0.9, 0.9, 0.9, 0.9, 0.9, 1.0, 1.0, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.0, 1.0, 1.0, 1.0, 0.9, 0.9, 0.9, 0.9]
+    weekly: [1.1, 1.1, 1.1, 1.1, 1.0, 0.8, 0.8]
+
+# A count metric: one intent is one request, so ticket is exactly 1.
+personas:
+  startup:
+    title: Small team, one region, office hours
+    hourly_value: { median: 2000, sigma: 0.6 }
+    ticket: { median: 1, sigma: 0 }
+    curve: working-hours
+    utc_offset_hours: -5
+    retries: 1
+    noise: 0.15
+  mid-market:
+    title: Mid-size company, a few hundred seats
+    hourly_value: { median: 20000, sigma: 0.5 }
+    ticket: { median: 1, sigma: 0 }
+    curve: working-hours
+    utc_offset_hours: 1
+    retries: 2
+    noise: 0.10
+  enterprise:
+    title: Global enterprise with integrations running around the clock
+    hourly_value: { median: 150000, sigma: 0.4 }
+    ticket: { median: 1, sigma: 0 }
+    curve: follow-the-sun
+    utc_offset_hours: 0
+    retries: 4
+    noise: 0.05
+
+parties:
+  - id: platform
+    kind: saas
+    name: Toy Workspace
+    systems:
+      - { id: api-gateway,   name: API gateway,          category: api,            owner: edge-team }
+      - { id: auth,          name: Session service,      category: api,            owner: identity-team }
+      - { id: app,           name: Workspace app,        category: application,    owner: product-team }
+      - { id: search,        name: Search,               category: api,            owner: product-team }
+      - { id: job-queue,     name: Job queue,            category: queue,          owner: platform-team }
+      - { id: postgres,      name: Shared database,      category: datastore,      owner: platform-team }
+      - { id: secret-store,  name: Secret store,         category: infrastructure, owner: platform-team }
+      - { id: cron,          name: Scheduler,            category: infrastructure, owner: platform-team }
+      - { id: export-worker, name: Bulk export worker,   category: worker,         owner: data-team }
+    # `loss` is per attempt: the share of requests from `from` that fail when
+    # `on` has failed completely. The registers carry it as measured after
+    # retries.
+    dependencies:
+      - { from: api-gateway,   on: auth,         kind: auth }
+      - { from: api-gateway,   on: app,          kind: service_call }
+      - { from: auth,          on: idp/sso,      kind: service_call, loss: 0.9,
+          notes: "Sessions already issued keep working; only new sign-ins and refreshes need the identity provider" }
+      - { from: auth,          on: secret-store, kind: data }
+      - { from: app,           on: postgres,     kind: data }
+      - { from: app,           on: search,       kind: service_call, loss: 0.3,
+          notes: "Most pages render without search results" }
+      - { from: app,           on: job-queue,    kind: shared_infrastructure, loss: 0.5,
+          notes: "Writes that enqueue background work fail when the queue is full" }
+      - { from: export-worker, on: job-queue,    kind: shared_infrastructure }
+      - { from: export-worker, on: postgres,     kind: data }
+      - { from: cron,          on: secret-store, kind: data }
+      - { from: cron,          on: job-queue,    kind: service_call }
+    products:
+      - { id: workspace, name: Workspace, entry: api-gateway }
+    processes:
+      - { id: sign-in,     name: Tenant sign-in,      tier: 1, depends_on: [api-gateway], reference: "Severity policy, tier 1" }
+      - { id: billing-run, name: Nightly billing run, tier: 1, depends_on: [cron],        reference: "Severity policy, tier 1" }
+      - { id: search,      name: Workspace search,    tier: 2, depends_on: [search],      reference: "Severity policy, tier 2" }
+      - { id: export,      name: Data export,         tier: 3, depends_on: [export-worker], reference: "Severity policy, tier 3" }
+    # The framework ranks the customer-facing services. The secret store and
+    # the scheduler are absent and the job queue is ranked low; derivation
+    # should put all three at tier 1.
+    stated_tiers: { api-gateway: 1, app: 1, postgres: 1, search: 2, job-queue: 3, export-worker: 3 }
+
+  - id: idp
+    kind: supplier
+    name: Identity provider
+    systems:
+      - { id: sso, name: Single sign-on, category: third_party }
+
+populations:
+  - id: tenants
+    kind: tenant
+    count: 40
+    id_prefix: t-
+    customer_of: platform
+    products:
+      - { id: workspace }
+    personas:
+      - { persona: startup,    weight: 0.6 }
+      - { persona: mid-market, weight: 0.3 }
+      - { persona: enterprise, weight: 0.1 }
+    fallback:
+      - { probability: 0.15, keeps: 0.3, note: "Desktop client queues edits offline and replays them; about a third of failing work survives" }
+
+# Times sit in the European working day, where the daily buckets and the
+# working-hours curve disagree most.
+incidents:
+  - id: inc-0001
+    title: API gateway down
+    fault: { kind: stop, target: api-gateway }
+    window: { start: 2026-10-05T10:00:00Z, end: 2026-10-05T10:30:00Z }
+    mechanism: single_hop
+  - id: inc-0002
+    title: Search degraded
+    fault: { kind: degrade, target: search, severity: 0.5 }
+    window: { start: 2026-10-05T13:00:00Z, end: 2026-10-05T15:00:00Z }
+    mechanism: partial          # a degrade inside the boundary, through a 0.3 edge
+  - id: inc-0003
+    title: Bulk export floods the job queue
+    fault: { kind: starve, target: job-queue, by: export-worker }
+    window: { start: 2026-10-06T09:00:00Z, end: 2026-10-06T10:00:00Z }
+    mechanism: shared_infrastructure
+  - id: inc-0004
+    title: Shared database unavailable
+    fault: { kind: stop, target: postgres }
+    window: { start: 2026-10-06T15:00:00Z, end: 2026-10-06T15:20:00Z }
+    mechanism: total
+  - id: inc-0005
+    title: Identity provider outage
+    fault: { kind: stop, target: idp/sso }
+    window: { start: 2026-10-07T08:00:00Z, end: 2026-10-07T08:45:00Z }
+    mechanism: boundary
+  - id: inc-0006
+    title: Secret store unavailable
+    fault: { kind: stop, target: secret-store }
+    window: { start: 2026-10-07T12:00:00Z, end: 2026-10-07T12:30:00Z }
+    mechanism: total            # sessions cannot be validated: the gateway fails for everyone
+
+backtest:
+  max_ratio: 3
+  ranking_top_n: 3
+  min_incidents: 6
+  required_mechanisms: [single_hop, partial, shared_infrastructure, total, boundary]
+  declared_at: 2026-11-27T12:00:00Z
+  declared_by: tenancy-saas world spec
+  rationale: "The toy gateway's bar, unchanged, so the two worlds score the same estimator against the same standard."
+
+degradations:
+  - { kind: drop_edges,         fraction: 0.15, note: "Part of the dependency map was never written down" }
+  - { kind: impact_unknown,     fraction: 0.5,  note: "Only one soft dependency was ever measured" }
+  - { kind: provisioned_only,   fraction: 0.4,  note: "Tenant-to-feature mapping comes from the billing plan, not from traffic" }
+  - { kind: skew_last_verified, days: 60,       note: "The dependency map was last reviewed two months ago" }
+  - { kind: wrong_scope,        fraction: 0.2,  note: "Some usage exports mix tenants' own API traffic with the platform's" }
+  - { kind: shift_incident,     hours: 1,       note: "Windows were recorded in British Summer Time and labelled UTC" }

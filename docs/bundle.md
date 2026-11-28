@@ -83,13 +83,22 @@ and a bundle is immutable.
 - **`backtest_tolerance.json` is the world's declaration**, written from the
   spec's `backtest` block, so it exists before any run. The toy world
   declares a bar it does not yet meet; that is the point.
+- **Volume buckets** are as long as the world's `horizon.bucket_hours` says
+  (hourly by default, daily for `tenancy-saas`). Generation and truth are
+  always hourly; only `exposure_unit_volume.json` is aggregated, the way an
+  organisation whose warehouse keeps daily totals would see its volume.
 - **Register ids** are the observer's own system ids, bare; a system beyond
   the observer's boundary is `<party>.<system>`, exported as an external
   boundary node with no outgoing edges.
 - **The answer key is still an estimate's input, not its output.** The values
-  in `registers/` are the world's mechanics (an edge's true loss fraction, a
-  party's failover share); nothing in `registers/` is computed the way the
-  consumer computes it (ADR 0003).
+  in `registers/` are the world's measured outcomes (an edge's share of value
+  lost after retries, a party's failover share); nothing in `registers/` is
+  computed the way the consumer computes it (ADR 0003).
+- **Every exported fraction is value lost after retries** (ADR 0007): an
+  edge's `impact_factor` and a degrade's `severity` in `<side>/incidents.json`
+  are the value-weighted share of value that did not complete, over the
+  parties whose traffic crosses that edge or target. The spec's per-attempt
+  `loss` and `severity` stay in `world.yaml` and in `incidents/<id>.json`.
 - **All timestamps UTC**, with an explicit offset, in every file.
 - **No real endpoints, BINs, or identifiers** anywhere in a bundle; the
   artifacts are linted for them before the bundle is written.
