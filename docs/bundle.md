@@ -102,11 +102,19 @@ and a bundle is immutable.
 - **All timestamps UTC**, with an explicit offset, in every file.
 - **No real endpoints, BINs, or identifiers** anywhere in a bundle; the
   artifacts are linted for them before the bundle is written.
-- **`artifacts/` is never ahead of `observed/`.** A document carries exactly
-  the degradations the observed registers do (a dropped edge is missing from
-  the wiki, a shifted window is how the PIR records the time) and names no
-  register id `observed/` lacks. It is what an adopter starts from; it is
-  scored against `truth/` like everything else.
+- **`artifacts/` is never ahead of `observed/`, with three deliberate
+  exceptions.** A document carries exactly the degradations the observed
+  registers do (a dropped edge is missing from the wiki, a shifted window is
+  how the PIR records the time) and names no register id `observed/` lacks.
+  The exceptions are what an organisation learns from an incident itself,
+  and each PIR states them from the truth on purpose (ADR 0008): the share
+  of requests monitoring saw failing (per attempt, on the world's real
+  graph, so a review behind a dropped edge is where the edge shows up), the
+  reconciled total, and the worst-hit customers. None of them is a register
+  value: the share is per attempt where the register carries the outcome
+  after retries (ADR 0007), and a test holds the two apart. The documents
+  are what an adopter starts from; they are scored against `truth/` like
+  everything else.
 
 ## Truth log
 

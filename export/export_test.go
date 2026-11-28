@@ -3,6 +3,7 @@ package export
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -480,24 +481,6 @@ func toyArtifacts(t *testing.T) (*gen.Run, *Registers, []Incident, []Applied, ma
 	return run, observed, obsInc, applied, docs
 }
 
-// The documents are where the organisation's recorded windows came from: a
-// PIR's times, read in the zone it names, are exactly the observed window.
-func TestPIRWindowIsTheRecordedWindow(t *testing.T) {
-	_, _, obsInc, _, docs := toyArtifacts(t)
-	for _, inc := range obsInc {
-		pir := docs["pirs/"+inc.ID+".md"]
-		if !strings.Contains(pir, "All times UTC+10.") {
-			t.Fatalf("%s: zone label missing:\n%s", inc.ID, pir)
-		}
-		start, _ := time.Parse(time.RFC3339, inc.Window.Start)
-		local := start.Add(10 * time.Hour)
-		want := local.Format("Monday 2 January 2006") + ", between " + local.Format("15:04")
-		if !strings.Contains(pir, want) {
-			t.Errorf("%s: PIR does not record the observed window (%s):\n%s", inc.ID, want, pir)
-		}
-	}
-}
-
 // Nothing in the documents is ahead of observed/: a dependency the
 // drop_edges degradation removed is missing from its team's page, and an
 // edge whose impact factor was lost says so.
@@ -567,5 +550,158 @@ func TestArtifactsAreLinted(t *testing.T) {
 		if docs[want] == "" {
 			t.Errorf("artifacts/%s missing", want)
 		}
+	}
+}
+
+type worldDocs struct {
+	path     string
+	run      *gen.Run
+	key      *Registers
+	observed *Registers
+	obsInc   []Incident
+	docs     map[string]string
+}
+
+// everyWorldsArtifacts generates the documents for every example world, so a
+// new world meets the document tests the day it is added.
+func everyWorldsArtifacts(t *testing.T) []worldDocs {
+	t.Helper()
+	paths, _ := filepath.Glob("../spec/worlds/*.yaml")
+	if len(paths) < 2 {
+		t.Fatalf("%d example worlds, want both", len(paths))
+	}
+	var out []worldDocs
+	for _, p := range paths {
+		w, err := spec.Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, err := gen.Generate(w, w.Seed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, incidents, err := Build(run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		observed, obsInc, applied, err := Degrade(w, run.Seed, key, incidents)
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs, err := Artifacts(run, observed, obsInc, applied)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		out = append(out, worldDocs{p, run, key, observed, obsInc, docs})
+	}
+	return out
+}
+
+// In every world, a review's times read in the zone it names are the
+// observed window, and the label matches the mistake the world's
+// shift_incident note describes.
+func TestEveryPIRRecordsTheObservedWindowUnderItsOwnLabel(t *testing.T) {
+	label := map[string]string{"toy-gateway": "UTC+10", "tenancy-saas": "UTC"}
+	for _, wd := range everyWorldsArtifacts(t) {
+		name := wd.run.World.Name
+		for _, inc := range wd.obsInc {
+			pir := wd.docs["pirs/"+inc.ID+".md"]
+			i := strings.Index(pir, "All times ")
+			if i < 0 {
+				t.Fatalf("%s %s: no zone label", name, inc.ID)
+			}
+			got := strings.TrimSuffix(strings.SplitN(pir[i+len("All times "):], "\n", 2)[0], ".")
+			if want, ok := label[name]; ok && got != want {
+				t.Errorf("%s %s: labelled %s, want %s", name, inc.ID, got, want)
+			}
+			off := 0
+			if got != "UTC" {
+				fmt.Sscanf(strings.TrimPrefix(got, "UTC"), "%d", &off)
+			}
+			start, _ := time.Parse(time.RFC3339, inc.Window.Start)
+			local := start.Add(time.Duration(off) * time.Hour)
+			want := local.Format("Monday 2 January 2006") + ", between " + local.Format("15:04")
+			if !strings.Contains(pir, want) {
+				t.Errorf("%s %s: does not convert to the observed window (%s):\n%s", name, inc.ID, want, pir)
+			}
+		}
+	}
+}
+
+// The documents speak the world's vocabulary: a world whose products and
+// customers have nothing to do with payments gets no payments wording.
+func TestArtifactsUseTheWorldsVocabulary(t *testing.T) {
+	for _, wd := range everyWorldsArtifacts(t) {
+		w := wd.run.World
+		own := strings.ToLower(w.Party(w.Observer).Name)
+		for _, p := range w.Party(w.Observer).Products {
+			own += " " + strings.ToLower(p.Name)
+		}
+		for _, p := range w.Populations {
+			own += " " + strings.ToLower(p.Kind)
+		}
+		for _, word := range []string{"payment", "merchant", "finance"} {
+			if strings.Contains(own, word) {
+				continue
+			}
+			for _, path := range sortedPaths(wd.docs) {
+				if strings.Contains(strings.ToLower(wd.docs[path]), word) {
+					t.Errorf("%s artifacts/%s says %q, which nothing in the world does", w.Name, path, word)
+				}
+			}
+		}
+	}
+}
+
+// A review quotes what monitoring saw, per attempt, on the world's real
+// graph; the register carries the outcome after retries (ADR 0007, 0008).
+// The two must never coincide, or the review becomes a copy of the answer
+// key: every soft edge's register factor differs from its per-attempt loss
+// even rounded to the percent a review prints, and every review's share is
+// the per-attempt figure.
+func TestReviewShareIsNotTheRegisterFactor(t *testing.T) {
+	checked := 0
+	for _, wd := range everyWorldsArtifacts(t) {
+		w := wd.run.World
+		obs := w.Party(w.Observer)
+		factor := map[string]float64{}
+		for _, d := range wd.key.Dependencies {
+			factor[EdgeID(d)] = *d.ImpactFactor
+		}
+		for _, d := range obs.Dependencies {
+			if d.Loss <= 0 || d.Loss >= 1 {
+				continue
+			}
+			id := ServiceID(obs.ID, d.From) + "->" + ServiceID(obs.ID, d.On)
+			f, ok := factor[id]
+			if !ok {
+				t.Fatalf("%s: no register row for %s", w.Name, id)
+			}
+			if math.Round(f*100) == math.Round(d.Loss*100) {
+				t.Errorf("%s %s: register factor %v reads as the per-attempt loss %v", w.Name, id, f, d.Loss)
+			}
+			checked++
+		}
+		var entry string
+		for _, p := range obs.Products {
+			if p.Metric == w.Metric {
+				entry = p.Entry
+				break
+			}
+		}
+		for _, inc := range wd.obsInc {
+			share := gen.Impair(w, inc.Fault)[entry]
+			pir := wd.docs["pirs/"+inc.ID+".md"]
+			if share <= 0 {
+				continue
+			}
+			want := fmt.Sprintf("about %d%% of requests to", int(math.Round(share*100)))
+			if !strings.Contains(pir, want) {
+				t.Errorf("%s %s: review does not quote the per-attempt share (%q):\n%s", w.Name, inc.ID, want, pir)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no soft edge in any example world")
 	}
 }

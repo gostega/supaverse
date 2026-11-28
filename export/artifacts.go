@@ -75,14 +75,27 @@ func sortedPaths(m map[string]string) []string {
 	return out
 }
 
-// zone is how the organisation writes times. With a shift_incident
-// degradation in play, the documents are where the mistake came from: they
-// record the window in clock times that are really UTC under a local label,
-// so converting them back gives exactly the shifted window in observed/.
+// zone is how the organisation writes times: the offset to add to a
+// timestamp in observed/ to get the clock time a document prints, and the
+// label it prints beside it. With a shift_incident degradation in play the
+// documents are where the mistake came from, so converting their times back
+// by their own label always gives exactly the shifted window in observed/.
+// Which mistake it was depends on the shift:
+//
+//   - minus the party's own offset: true UTC clock times were written under
+//     the local label (the toy gateway's "read as local time");
+//   - anything else: local clock times were written and labelled UTC (the
+//     SaaS world's "recorded in British Summer Time and labelled UTC").
+//
+// With no shift, times are local under the party's own label.
 func (a *artifactWriter) zone() (offset int, label string) {
-	offset = a.obs.UTCOffsetHours
-	if a.shift != 0 {
+	switch {
+	case a.shift == 0:
+		offset = a.obs.UTCOffsetHours
+	case -a.shift == a.obs.UTCOffsetHours:
 		offset = -a.shift
+	default:
+		offset = 0
 	}
 	if offset == 0 {
 		return 0, "UTC"
@@ -231,14 +244,45 @@ func (a *artifactWriter) summary(id string) *truth.Summary {
 	return nil
 }
 
+// mainProduct is the observer's first product in the world's metric: the
+// one its monitoring watches and its reviews are written about.
+func (a *artifactWriter) mainProduct() (spec.Product, bool) {
+	for _, pr := range a.obs.Products {
+		if pr.Metric == a.w.Metric {
+			return pr, true
+		}
+	}
+	return spec.Product{}, false
+}
+
+// customers is what the organisation calls its customers: the population
+// kind, pluralised, when exactly one population is the observer's customer,
+// and "customers" otherwise.
+func (a *artifactWriter) customers() string {
+	kind := ""
+	n := 0
+	for _, p := range a.w.Populations {
+		if p.CustomerOf == a.obs.ID {
+			kind = p.Kind
+			n++
+		}
+	}
+	if n != 1 || kind == "" {
+		return "customers"
+	}
+	return kind + "s"
+}
+
 // entryShare is what the organisation's monitoring saw: the per-attempt
 // share of requests failing at the entry of its main product. It is the
 // figure a PIR quotes and the one the register must not use (ADR 0007).
+// It is computed on the world's true graph on purpose: monitoring sees the
+// requests fail whether or not anyone wrote the dependency down, so a
+// review of an incident behind a dropped edge is where an adopter can find
+// that edge (ADR 0008).
 func (a *artifactWriter) entryShare(inc Incident) float64 {
-	for _, pr := range a.obs.Products {
-		if pr.Metric == a.w.Metric {
-			return gen.Impair(a.w, inc.Fault)[pr.Entry]
-		}
+	if pr, ok := a.mainProduct(); ok {
+		return gen.Impair(a.w, inc.Fault)[pr.Entry]
 	}
 	return 0
 }
@@ -287,7 +331,8 @@ func (a *artifactWriter) pir(inc Incident, disputed bool) {
 	fmt.Fprintf(&b, "On %s, between %s and %s, %s.\n\n", start.Format("Monday 2 January 2006"), start.Format("15:04"), end.Format("15:04"), a.what(inc))
 	b.WriteString("## Impact\n\n")
 	if share := a.entryShare(inc); share > 0 {
-		fmt.Fprintf(&b, "Monitoring showed about %d%% of payment requests failing at the peak.\n", int(math.Round(share*100)))
+		pr, _ := a.mainProduct()
+		fmt.Fprintf(&b, "Monitoring showed about %d%% of requests to %s failing at the peak.\n", int(math.Round(share*100)), a.name(ServiceID(a.w.Observer, pr.Entry)))
 	}
 	if s := a.summary(inc.ID); s != nil {
 		lost := map[string]float64{}
@@ -299,7 +344,7 @@ func (a *artifactWriter) pir(inc Incident, disputed bool) {
 			}
 		}
 		if total > 0 {
-			fmt.Fprintf(&b, "Finance reconciled the value lost at about %s (%s).\n", thousands(roundSig(total, 2)), a.w.Metric)
+			fmt.Fprintf(&b, "Reconciled afterwards, what did not complete came to about %s `%s`.\n", thousands(roundSig(total, 2)), a.w.Metric)
 			ids := make([]string, 0, len(lost))
 			for id := range lost {
 				ids = append(ids, id)
@@ -313,7 +358,7 @@ func (a *artifactWriter) pir(inc Incident, disputed bool) {
 			if len(ids) > 3 {
 				ids = ids[:3]
 			}
-			fmt.Fprintf(&b, "The worst-hit customers were %s.\n", strings.Join(ids, ", "))
+			fmt.Fprintf(&b, "The worst-hit %s were %s.\n", a.customers(), strings.Join(ids, ", "))
 		}
 	}
 	b.WriteString("\n## Timeline\n\n")
@@ -352,7 +397,11 @@ func (a *artifactWriter) chat(inc Incident, disputed bool) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Incident channel: %s\n\n", inc.Title)
 	fmt.Fprintf(&b, "%s  on-call: alerts firing on %s since %s\n", start.Add(2*time.Minute).Format("15:04"), a.name(inc.Service), hourPhrase(start))
-	fmt.Fprintf(&b, "%s  support: customers reporting failed payments\n", start.Add(5*time.Minute).Format("15:04"))
+	product := "the service"
+	if pr, ok := a.mainProduct(); ok && pr.Name != "" {
+		product = pr.Name
+	}
+	fmt.Fprintf(&b, "%s  support: %s reporting errors in %s\n", start.Add(5*time.Minute).Format("15:04"), a.customers(), product)
 	fmt.Fprintf(&b, "%s  on-call: declaring an incident\n", start.Add(7*time.Minute).Format("15:04"))
 	fmt.Fprintf(&b, "%s  on-call: looks recovered, watching\n", recovered.Format("15:04"))
 	a.files["chat/"+inc.ID+".md"] = b.String()
