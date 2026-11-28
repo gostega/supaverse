@@ -65,11 +65,12 @@ func (c *Clock) SleepUntil(v time.Time) {
 // ── intents: data, not goroutines ───────────────────────────────────────────
 
 type intent struct {
-	id      string
-	unit    string
-	planned time.Time
-	value   float64
-	retries int
+	id       string
+	unit     string
+	planned  time.Time
+	fallback *spec.Fallback
+	value    float64
+	retries  int
 }
 
 type intentHeap []*intent
@@ -113,11 +114,12 @@ func plan(run *gen.Run, u gen.Unit, pid, salt string, from, to int) []*intent {
 		sort.Float64s(offs)
 		for i, o := range offs {
 			out = append(out, &intent{
-				id:      fmt.Sprintf("%s/%s/%d/%d", u.ID, pid, b, i),
-				unit:    u.ID,
-				planned: run.Buckets[b].Add(time.Duration(o * float64(time.Hour))),
-				value:   per,
-				retries: retries,
+				id:       fmt.Sprintf("%s/%s/%d/%d", u.ID, pid, b, i),
+				unit:     u.ID,
+				planned:  run.Buckets[b].Add(time.Duration(o * float64(time.Hour))),
+				value:    per,
+				retries:  retries,
+				fallback: u.Fallback,
 			})
 		}
 	}
@@ -147,6 +149,10 @@ func (s *stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	time.Sleep(s.latency)
 	vt, err := time.Parse(time.RFC3339Nano, r.Header.Get("X-Virtual-Time"))
+	if r.URL.Path == "/fallback" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	if err != nil {
 		http.Error(w, "no virtual time", http.StatusBadRequest)
 		return
@@ -161,12 +167,13 @@ func (s *stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // ── the run ─────────────────────────────────────────────────────────────────
 
 type result struct {
-	it       *intent
-	sent     time.Time // virtual, first attempt
-	attempts int
-	ok       bool
-	dropped  bool
-	lateness time.Duration // virtual: sent - planned
+	it        *intent
+	sent      time.Time // virtual, first attempt
+	attempts  int
+	ok        bool
+	recovered bool // failed here, completed on the party's second gateway
+	dropped   bool
+	lateness  time.Duration // virtual: sent - planned
 }
 
 func run() error {
@@ -180,6 +187,7 @@ func run() error {
 	x := flag.Float64("x", 3600, "virtual seconds per wall second")
 	logPath := flag.String("log", "", "write the per-intent truth log (JSONL) here")
 	salt := flag.String("salt", "", "extra stream label, to repeat the experiment on independent draws")
+	noFallback := flag.Bool("no-fallback", false, "ignore parties' failover, to show the verdict against level 0 catching the disagreement")
 	flag.Parse()
 
 	w, err := spec.Load(*worldPath)
@@ -252,6 +260,7 @@ func run() error {
 	go srv.Serve(ln)
 	defer srv.Close()
 	url := "http://" + ln.Addr().String() + "/pay"
+	fallbackURL := "http://" + ln.Addr().String() + "/fallback" // the second gateway: never impaired
 	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: *workers}, Timeout: 10 * time.Second}
 
 	clock := newClock(g.Buckets[from], *x)
@@ -279,6 +288,18 @@ func run() error {
 							r.ok = true
 							break
 						}
+					}
+				}
+				// The party's failover (spec populations[].fallback): an intent
+				// that failed every attempt moves to its second gateway with
+				// probability keeps, drawn from the intent's own stream. Level 0
+				// keeps that share of the failing volume; this is the same
+				// contract, one intent at a time.
+				if !r.ok && it.fallback != nil && !*noFallback && gen.NewStream(g.Seed, "level1", *salt, "fallback", it.id).Chance(it.fallback.Keeps) {
+					req, _ := http.NewRequest(http.MethodPost, fallbackURL, nil)
+					if resp, err := client.Do(req); err == nil {
+						resp.Body.Close()
+						r.recovered = resp.StatusCode == http.StatusOK
 					}
 				}
 				mu.Lock()
@@ -330,7 +351,7 @@ func report(g *gen.Run, inc *spec.Incident, p float64, pid string, units []gen.U
 			summary = &g.Truth[i]
 		}
 	}
-	fmt.Printf("%-7s %-15s %3s | %-30s | %-30s | %s\n", "unit", "persona", "r", "level 0: intended, lost (share)", "level 1: intended, lost (share)", "p^(r+1), z")
+	fmt.Printf("%-7s %-15s %3s %4s | %-30s | %-30s | %s\n", "unit", "persona", "r", "fb", "level 0: intended, lost (share)", "level 1: intended, lost (share)", "z vs level 0 | formula p^(r+1)(1-keeps), z")
 	for _, u := range units {
 		// Projection: level 1 intends exactly what level 0 does, hour by hour.
 		var l0, l1 float64
@@ -360,7 +381,7 @@ func report(g *gen.Run, inc *spec.Incident, p float64, pid string, units []gen.U
 			if within(inc.Window, r.it.planned) {
 				in1++
 				inV1 += r.it.value
-				if !r.ok {
+				if !r.ok && !r.recovered {
 					lost1++
 					lostV1 += r.it.value
 				}
@@ -374,18 +395,23 @@ func report(g *gen.Run, inc *spec.Incident, p float64, pid string, units []gen.U
 				}
 			}
 		}
+		// The verdict is level 1 against level 0's own per-unit truth, never
+		// against a closed form either engine also uses: only that can catch
+		// the two engines disagreeing. The formula is shown beside it.
 		retries := w.Personas[u.Persona].Retries
-		q := math.Pow(p, float64(retries+1))
-		z := math.NaN()
-		if sd := math.Sqrt(float64(in1) * q * (1 - q)); sd > 0 {
-			z = (float64(lost1) - float64(in1)*q) / sd
+		keeps, fb := 0.0, "-"
+		if u.Fallback != nil {
+			keeps = u.Fallback.Keeps
+			fb = fmt.Sprintf("%.2f", u.Fallback.Keeps)
 		}
-		fmt.Printf("%-7s %-15s %3d | %10.0f %9.0f (%.3f) | %10.0f %9.0f (%.3f) | %.3f, %+.2f\n",
-			u.ID, u.Persona, retries, us.Intended, us.Lost, us.Lost/us.Intended, inV1, lostV1, lostV1/inV1, q, z)
+		q0 := us.Lost / us.Intended
+		qf := math.Pow(p, float64(retries+1)) * (1 - keeps)
+		fmt.Printf("%-7s %-15s %3d %4s | %10.0f %9.0f (%.3f) | %10.0f %9.0f (%.3f) | %+6.2f       | %.3f, %+.2f\n",
+			u.ID, u.Persona, retries, fb, us.Intended, us.Lost, q0, inV1, lostV1, lostV1/inV1, zScore(lost1, in1, q0), qf, zScore(lost1, in1, qf))
 		fmt.Printf("        projection: level 0 intends %.0f over the span, level 1 %.0f (diff %.6f)\n", l0, l1, l1-l0)
 		fmt.Printf("        late %d, dropped %d, max lateness %s virtual\n", late, dropped, maxLate.Round(time.Second))
 	}
-	fmt.Println("\nz: level 1 lost-intent count against a binomial at p^(r+1) over the intents planned inside the window.")
+	fmt.Println("\nz: level 1's lost-intent count against a binomial at the given share, over the intents planned inside the window.")
 }
 
 func writeLog(path string, w *spec.World, inc *spec.Incident, pid string, results []result) error {
@@ -396,15 +422,24 @@ func writeLog(path string, w *spec.World, inc *spec.Incident, pid string, result
 	defer f.Close()
 	recs := make([]truth.Record, 0, len(results))
 	for _, r := range results {
+		// t is when the intent was planned and attributes it to an incident,
+		// as level 0 does; sent is when its first attempt actually left, so a
+		// late run is visible in the log itself (docs/bundle.md).
 		rec := truth.Record{T: r.it.planned, Party: r.it.unit, Actor: r.it.unit + "/0", Kind: pid, Metric: w.Metric,
-			Count: 1, Value: r.it.value, Attempts: r.attempts, Outcome: "completed"}
+			Count: 1, Value: r.it.value, Attempts: r.attempts, Outcome: truth.OutcomeOK}
 		switch {
 		case r.dropped:
-			rec.Outcome = "dropped"
+			rec.Outcome = truth.OutcomeDropped
+		case r.recovered:
+			rec.Outcome = truth.OutcomeRecovered
 		case !r.ok:
-			rec.Outcome, rec.GaveUp = "failed", true
+			rec.Outcome, rec.GaveUp = truth.OutcomeFailed, true
 		}
-		if within(inc.Window, r.sent) {
+		if !r.dropped {
+			sent := r.sent
+			rec.Sent = &sent
+		}
+		if within(inc.Window, r.it.planned) {
 			rec.Incident = inc.ID
 		}
 		recs = append(recs, rec)
@@ -414,3 +449,12 @@ func writeLog(path string, w *spec.World, inc *spec.Incident, pid string, result
 
 // within reports whether t is in the window, end exclusive.
 func within(w spec.Window, t time.Time) bool { return !t.Before(w.Start) && t.Before(w.End) }
+
+// zScore is the lost-intent count against a binomial at share q over n.
+func zScore(lost, n int, q float64) float64 {
+	sd := math.Sqrt(float64(n) * q * (1 - q))
+	if sd == 0 {
+		return math.NaN()
+	}
+	return (float64(lost) - float64(n)*q) / sd
+}

@@ -12,6 +12,8 @@ go run ./spike/level1                                   # m-0020 and m-0026, 64 
 go run ./spike/level1 -salt b                           # the same run on independent draws
 go run ./spike/level1 -workers 4 -latency 20ms -policy late   # a saturated pool, sending late
 go run ./spike/level1 -workers 4 -latency 20ms -policy drop   # the same, dropping
+go run ./spike/level1 -units m-0022                     # a merchant with a failover (keeps 0.5)
+go run ./spike/level1 -units m-0022 -no-fallback        # the same, failover ignored: the verdict must flag it
 go run ./spike/level1 -log /tmp/l1.jsonl                # per-intent truth records (truth.Record, Count 1, Actor set)
 ```
 
@@ -57,6 +59,13 @@ It is not representative hardware, so read the results in two groups:
   an attempt sent within jitter of a window edge, which can land on either
   side from run to run.
 - Retries are immediate, with no backoff, as the level-0 model assumes.
+- **A party's failover is modelled.** An intent that failed every attempt
+  goes to the party's second gateway (a stub path that is never impaired)
+  with probability `keeps`, drawn from the intent's own stream. This is the
+  same contract level 0 applies as a share of the failing volume.
+- **The verdict is level 1 against level 0's own per-unit truth** (`lost /
+  intended` from `truth.Summary`). The closed form `p^(r+1)(1−keeps)` is
+  shown beside it for reference, never as the verdict.
 
 ## What it found
 
@@ -70,7 +79,9 @@ with 64 workers and a 2 ms stub, the six independent runs (`-salt a` to
 | m-0026 large-platform | 3 | 0.178 | 0.181, 0.163, 0.192, 0.156, 0.194, 0.187 | 0.179 | +0.2, −0.9, +0.8, −1.3, +0.9, +0.5 |
 
 The scatter is binomial (mean z 0.2 and 0.0), so the generator's `p^(r+1)` is
-what real retries against a failing endpoint produce. The per-merchant
+what real retries against a failing endpoint produce. These six runs were
+judged against the formula. That coincides with level 0 only because
+neither merchant has a failover; finding 5 is what that missed. The per-merchant
 retry residue in DESIGN.md (*First findings*) also shows up under
 emulation: the platform that retries three times loses a third less than
 the retailer that retries twice. The first emulated result is a
@@ -100,6 +111,14 @@ virtual seconds, from sleep jitter. A real request's latency is multiplied
 by x in virtual time: a 20 ms request at 3600x takes 72 virtual seconds,
 which is long against a 30-minute window.
 
+**5. Judged against the formula, a real disagreement reads as agreement.**
+The first version modelled no failover and scored itself against
+`p^(r+1)`. m-0022, a large platform whose failover keeps half its failing
+volume, then lost twice what level 0 says (0.179 against 0.089), and the
+verdict read z +0.04. Judged against level 0's per-unit truth, the same
+run reads z +9.1 (`-no-fallback` reproduces it). With the failover
+modelled, m-0022 lands at 0.082 against 0.089 (z −0.7).
+
 ## What it decided
 
 - **ADR 0006's architecture works as proposed** at this size: one clock, a
@@ -117,15 +136,29 @@ which is long against a 30-minute window.
 - **The run chooses its compression from the I/O.** Level 1 should derive x
   from the measured request latency and the bound above. It should not take
   x as a free parameter, and it should record the x it used in the bundle.
+- **The oracle comparison is level 1 against level 0's truth, per unit.**
+  Never compare with a closed form one of the two engines also uses;
+  only the per-unit truth can catch the engines disagreeing, which is what
+  DESIGN.md says the comparison is for.
+- **The per-intent log is the truth contract at level 1.** `t` is the
+  planned time and attributes the intent to an incident, as level 0 does.
+  `sent` is when the first attempt left, and outcomes are `ok`, `failed`,
+  `recovered` or `dropped` (`docs/bundle.md`, `truth.OutcomeDropped`).
+  In the saturated `late` run the log still tags every in-window intent
+  with the incident, and their `sent` times show how late they were.
 - **Retry timing is a persona field level 1 needs and level 0 does not
   have.** Immediate retries agree with level 0. Backoff would move retries
   out of short windows and lower the loss. That is a place where the
   emulator could legitimately disagree with the generator, and the next
-  thing worth testing.
+  thing worth testing. Even without backoff, a 2 ms attempt at 3600x takes
+  about 7 virtual seconds, so later retries for an intent planned just
+  before the window ends can land outside it. Level 0 puts every retry at
+  one instant. That is a small, systematic disagreement at window edges,
+  separate from the backoff question.
 
 ## What is not covered
 
-Only one product, two merchants, one stop fault and a stub with fixed
+Only one product, three merchants, one stop fault and a stub with fixed
 latency are exercised. There is no Toxiproxy-shaped proxy, no netlab
 scenario and no HdrHistogram logs. The truth log is written but nothing
 reads it yet. This is a spike: nothing outside `spike/` depends on it.
