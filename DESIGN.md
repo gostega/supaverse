@@ -197,12 +197,14 @@ doors are ADR 0004 and are checked by tests, not by memory.
 
 ```
 spec/            world spec types, strict loader, validator; spec/worlds/ the example worlds
+                 (toy-gateway, tenancy-saas)
 gen/             the statistical generator (level 0): streams, propagation, truth
 truth/           intent/outcome records and the summary format
-export/          bundle writer: observer + depth -> registers, observed, incidents, truth;
+export/          bundle writer: observer + depth -> registers, observed, incidents, truth,
+                 artifacts (the organisation's documents, ADR 0008);
                  export/schema/blastradius/ the consumer's schemas, vendored and pinned
 cmd/supaverse/   the CLI: check, bundle
-bundles/         committed fixture bundles (the toy world); regenerated and compared by tests
+bundles/         committed fixture bundles, one per example world; regenerated and compared by tests
 scripts/         backtest.sh and compare.py: run blast-radius over a bundle, print estimate vs truth
 docs/            bundle.md (the fixture contract), prior-art.md, adr/
 emu/ parties/ faults/   not yet: levels 1+ (ADR 0006 records the architecture)
@@ -280,6 +282,64 @@ hiding an incident, a ten-hour window shift moving the ranking.
 inc-0005, a half-hour stop of the API edge itself, is the one-hop control
 blast-radius's own design asks for first: it reproduces exactly on the
 answer key, and on the degraded side only the shifted window moves it.
+
+## The second world: a multi-tenant SaaS platform
+
+`spec/worlds/tenancy-saas.yaml` (issue 3) is deliberately not payments:
+forty tenants rather than merchants, `request_count` rather than currency,
+volume exported in **daily** buckets (`horizon.bucket_hours: 24`), an
+identity provider as the external boundary, a job queue and a shared
+database as shared infrastructure, a tier-1 billing run that depends on a
+scheduler and a secret store the stated framework never ranks, and a degrade
+inside the observer's boundary. Same declared bar as the toy world.
+
+| Side | single_hop gateway | partial search degrade | shared_infrastructure queue | total database | boundary identity provider | total secret store |
+| --- | --- | --- | --- | --- | --- | --- |
+| registers, hourly control | pass, 1.00× | fail on ranking, 2.62× under | fail on ranking, 1.09× | pass, 1.00× | fail on ranking, 1.02× | pass, 1.00× |
+| registers (daily) | pass, 1.50× under | fail, 3.98× under | fail on ranking, 1.58× under | fail on ranking, 1.47× under | fail on ranking, 1.38× under | pass, 1.42× under |
+| observed (daily) | pass, 1.50× under | fail, 16× over | fail, 8.4× over | fail on ranking | fail, predicted 0 | fail, predicted 0 |
+
+The hourly control is the same world and seed with `bucket_hours` removed,
+so the only difference from the committed bundle is how volume is
+bucketed. Reproduce it by deleting that line from a copy of the spec,
+`supaverse bundle` into a scratch directory, and `scripts/backtest.sh` over
+it. Comparing the first two rows separates what the daily buckets cost from
+what the estimator's model costs regardless of them.
+
+What it shows that the toy world could not:
+
+- **Daily buckets cost the total outages 1.4× to 1.5×, and only that.**
+  The estimator spreads a day's volume evenly across 24 hours; the incidents
+  fall in the European working day, where tenants run at roughly 1.5× their
+  daily average. With hourly volume the same outages land at 1.00× to
+  1.02×. The buckets also break one ranking (the database outage, fixed by
+  hourly volume), because daily totals hide when each tenant's traffic
+  happens.
+- **Averaged post-retry fractions do not chain, and retry habits differ.**
+  The search degrade reaches tenants through a soft edge, so the estimator
+  multiplies two measured fractions (the degrade's severity and the edge's
+  factor), each averaged over tenants with one to four retries. Tenants who
+  retry once lose far more than the product of averages says: 2.62× low
+  with hourly volume, 3.98× with the bucket effect on top. The job-queue and
+  identity-provider rankings fail the same way with perfect hourly data:
+  each sits behind one soft edge (0.5 and 0.9) and one averaged factor. That
+  is the toy world's retry residue (*First findings*) in a second world, so
+  whether blast-radius's usage register needs a per-party notion of retry
+  behaviour is now a two-world question.
+- **A one-hour timezone slip is invisible on daily buckets.** The world's
+  `shift_incident` moves every recorded window by an hour, and on totals the
+  observed side predicts exactly what the answer key does (701,541 for the
+  gateway stop): a pro-rata estimator over daily volume only notices a shift
+  that moves a window across midnight, and none of these does. An
+  organisation whose warehouse keeps daily totals cannot be hurt by a
+  timezone mistake in its incident records, and cannot detect one either.
+- **One dropped edge can hide two incidents.** The degradation that removed
+  the gateway's dependency on the session service took both the identity
+  provider outage and the secret-store outage off the estimator's graph:
+  predicted zero for both, every tenant missed.
+- **Derivation finds the unglamorous tier-1 services.** blast-radius's tier
+  derivation puts the scheduler and the secret store at tier 1 (unlisted in
+  the framework) and the job queue at tier 1 (stated 3).
 
 ## Open questions, as decided at the kickoff
 

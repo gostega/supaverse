@@ -57,6 +57,18 @@ func (w *World) Validate() error {
 	if w.Horizon.Hours <= 0 {
 		bad("horizon.hours: must be positive")
 	}
+	if bh := w.Horizon.BucketHours; bh != 0 {
+		if 24%bh != 0 || bh < 1 {
+			bad("horizon.bucket_hours: %d must divide a day (1, 2, 3, 4, 6, 8, 12 or 24)", bh)
+		} else {
+			if w.Horizon.Hours%bh != 0 {
+				bad("horizon.bucket_hours: %d does not divide horizon.hours %d", bh, w.Horizon.Hours)
+			}
+			if st := w.Horizon.Start; !st.IsZero() && (st.Hour()%bh != 0 || st.Minute() != 0 || st.Second() != 0) {
+				bad("horizon.start: must fall on a %d-hour bucket boundary", bh)
+			}
+		}
+	}
 	if w.Metric == "" {
 		bad("metric: required")
 	}
@@ -79,6 +91,9 @@ func (w *World) Validate() error {
 		seenParty[p.ID] = true
 		if p.Kind == "" {
 			bad("party %q: kind required", p.ID)
+		}
+		if p.UTCOffsetHours < -12 || p.UTCOffsetHours > 14 {
+			bad("party %q: utc_offset_hours %d not in -12..14", p.ID, p.UTCOffsetHours)
 		}
 		seenSys := map[string]bool{}
 		for _, s := range p.Systems {
@@ -413,6 +428,21 @@ var (
 	ipLike   = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 	panLike  = regexp.MustCompile(`\b\d{13,19}\b`)
 )
+
+// LintText applies the nothing-real lint to generated prose (bundle
+// artifacts): it returns an error naming the first URL, hostname, IP address
+// or card-number-shaped digit run in s.
+func LintText(where, s string) error {
+	for _, re := range []struct {
+		re   *regexp.Regexp
+		what string
+	}{{urlLike, "a URL"}, {hostLike, "a hostname"}, {ipLike, "an IP address"}, {panLike, "a card number"}} {
+		if m := re.re.FindString(s); m != "" {
+			return fmt.Errorf("%s: %q looks like %s; nothing real in a bundle", where, m, re.what)
+		}
+	}
+	return nil
+}
 
 func lintNothingReal(w *World) []error {
 	var errs []error

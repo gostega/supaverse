@@ -63,6 +63,7 @@ parties:
   - id: gateway
     kind: gateway
     name: Toy Gateway
+    utc_offset_hours: 10          # how its people write times in artifacts/; data stays UTC
     systems:
       - { id: api-edge,     name: Payments API edge,   category: api,       owner: edge-team }
       - { id: auth,         name: Auth token service,  category: api,       owner: identity-team }

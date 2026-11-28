@@ -1,0 +1,408 @@
+supaverse_version: 0.5.0
+seed: 20261127
+observer: platform
+depth: 1
+fidelity:
+  default: 0
+  overrides: {}
+time_mode: computed
+spec:
+  version: 1
+  name: tenancy-saas
+  title: A multi-tenant SaaS platform and its tenants
+  seed: 20261127
+  horizon:
+    start: 2026-10-05T00:00:00Z
+    hours: 96
+    bucket_hours: 24
+  metric: request_count
+  observer: platform
+  depth: 1
+  fidelity:
+    default: 0
+    overrides: {}
+  curves:
+    follow-the-sun:
+      hourly:
+        - 0.9
+        - 0.9
+        - 0.9
+        - 0.9
+        - 0.9
+        - 1
+        - 1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1
+        - 1
+        - 1
+        - 1
+        - 0.9
+        - 0.9
+        - 0.9
+        - 0.9
+      weekly:
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1.1
+        - 1
+        - 0.8
+        - 0.8
+    working-hours:
+      hourly:
+        - 0.1
+        - 0.1
+        - 0.1
+        - 0.1
+        - 0.1
+        - 0.1
+        - 0.2
+        - 0.5
+        - 1.2
+        - 1.8
+        - 2
+        - 2
+        - 1.6
+        - 1.8
+        - 2
+        - 1.9
+        - 1.7
+        - 1.2
+        - 0.6
+        - 0.4
+        - 0.3
+        - 0.2
+        - 0.2
+        - 0.1
+      weekly:
+        - 1.1
+        - 1.2
+        - 1.2
+        - 1.1
+        - 1
+        - 0.2
+        - 0.2
+  personas:
+    enterprise:
+      title: Global enterprise with integrations running around the clock
+      hourly_value:
+        median: 150000
+        sigma: 0.4
+      ticket:
+        median: 1
+        sigma: 0
+      curve: follow-the-sun
+      utc_offset_hours: 0
+      retries: 4
+      noise: 0.05
+    mid-market:
+      title: Mid-size company, a few hundred seats
+      hourly_value:
+        median: 20000
+        sigma: 0.5
+      ticket:
+        median: 1
+        sigma: 0
+      curve: working-hours
+      utc_offset_hours: 1
+      retries: 2
+      noise: 0.1
+    startup:
+      title: Small team, one region, office hours
+      hourly_value:
+        median: 2000
+        sigma: 0.6
+      ticket:
+        median: 1
+        sigma: 0
+      curve: working-hours
+      utc_offset_hours: -5
+      retries: 1
+      noise: 0.15
+  parties:
+    - id: platform
+      kind: saas
+      name: Toy Workspace
+      utc_offset_hours: 0
+      systems:
+        - id: api-gateway
+          name: API gateway
+          category: api
+          owner: edge-team
+        - id: auth
+          name: Session service
+          category: api
+          owner: identity-team
+        - id: app
+          name: Workspace app
+          category: application
+          owner: product-team
+        - id: search
+          name: Search
+          category: api
+          owner: product-team
+        - id: job-queue
+          name: Job queue
+          category: queue
+          owner: platform-team
+        - id: postgres
+          name: Shared database
+          category: datastore
+          owner: platform-team
+        - id: secret-store
+          name: Secret store
+          category: infrastructure
+          owner: platform-team
+        - id: cron
+          name: Scheduler
+          category: infrastructure
+          owner: platform-team
+        - id: export-worker
+          name: Bulk export worker
+          category: worker
+          owner: data-team
+      dependencies:
+        - from: platform/api-gateway
+          "on": platform/auth
+          kind: auth
+          loss: 1
+          notes: ""
+        - from: platform/api-gateway
+          "on": platform/app
+          kind: service_call
+          loss: 1
+          notes: ""
+        - from: platform/auth
+          "on": idp/sso
+          kind: service_call
+          loss: 0.9
+          notes: Sessions already issued keep working; only new sign-ins and refreshes need the identity provider
+        - from: platform/auth
+          "on": platform/secret-store
+          kind: data
+          loss: 1
+          notes: ""
+        - from: platform/app
+          "on": platform/postgres
+          kind: data
+          loss: 1
+          notes: ""
+        - from: platform/app
+          "on": platform/search
+          kind: service_call
+          loss: 0.3
+          notes: Most pages render without search results
+        - from: platform/app
+          "on": platform/job-queue
+          kind: shared_infrastructure
+          loss: 0.5
+          notes: Writes that enqueue background work fail when the queue is full
+        - from: platform/export-worker
+          "on": platform/job-queue
+          kind: shared_infrastructure
+          loss: 1
+          notes: ""
+        - from: platform/export-worker
+          "on": platform/postgres
+          kind: data
+          loss: 1
+          notes: ""
+        - from: platform/cron
+          "on": platform/secret-store
+          kind: data
+          loss: 1
+          notes: ""
+        - from: platform/cron
+          "on": platform/job-queue
+          kind: service_call
+          loss: 1
+          notes: ""
+      products:
+        - id: workspace
+          name: Workspace
+          entry: platform/api-gateway
+          metric: request_count
+      processes:
+        - id: sign-in
+          name: Tenant sign-in
+          tier: 1
+          depends_on:
+            - platform/api-gateway
+          reference: Severity policy, tier 1
+        - id: billing-run
+          name: Nightly billing run
+          tier: 1
+          depends_on:
+            - platform/cron
+          reference: Severity policy, tier 1
+        - id: search
+          name: Workspace search
+          tier: 2
+          depends_on:
+            - platform/search
+          reference: Severity policy, tier 2
+        - id: export
+          name: Data export
+          tier: 3
+          depends_on:
+            - platform/export-worker
+          reference: Severity policy, tier 3
+      stated_tiers:
+        api-gateway: 1
+        app: 1
+        export-worker: 3
+        job-queue: 3
+        postgres: 1
+        search: 2
+    - id: idp
+      kind: supplier
+      name: Identity provider
+      utc_offset_hours: 0
+      systems:
+        - id: sso
+          name: Single sign-on
+          category: third_party
+          owner: ""
+      dependencies: []
+      products: []
+      processes: []
+      stated_tiers: {}
+  populations:
+    - id: tenants
+      kind: tenant
+      count: 40
+      id_prefix: t-
+      customer_of: platform
+      products:
+        - id: workspace
+          probability: 1
+      personas:
+        - persona: startup
+          weight: 0.6
+        - persona: mid-market
+          weight: 0.3
+        - persona: enterprise
+          weight: 0.1
+      fallback:
+        - probability: 0.15
+          keeps: 0.3
+          note: Desktop client queues edits offline and replays them; about a third of failing work survives
+  incidents:
+    - id: inc-0001
+      title: API gateway down
+      fault:
+        kind: stop
+        target: platform/api-gateway
+        severity: 0
+        by: ""
+      window:
+        start: 2026-10-05T10:00:00Z
+        end: 2026-10-05T10:30:00Z
+      mechanism: single_hop
+    - id: inc-0002
+      title: Search degraded
+      fault:
+        kind: degrade
+        target: platform/search
+        severity: 0.5
+        by: ""
+      window:
+        start: 2026-10-05T13:00:00Z
+        end: 2026-10-05T15:00:00Z
+      mechanism: partial
+    - id: inc-0003
+      title: Bulk export floods the job queue
+      fault:
+        kind: starve
+        target: platform/job-queue
+        severity: 0
+        by: platform/export-worker
+      window:
+        start: 2026-10-06T09:00:00Z
+        end: 2026-10-06T10:00:00Z
+      mechanism: shared_infrastructure
+    - id: inc-0004
+      title: Shared database unavailable
+      fault:
+        kind: stop
+        target: platform/postgres
+        severity: 0
+        by: ""
+      window:
+        start: 2026-10-06T15:00:00Z
+        end: 2026-10-06T15:20:00Z
+      mechanism: total
+    - id: inc-0005
+      title: Identity provider outage
+      fault:
+        kind: stop
+        target: idp/sso
+        severity: 0
+        by: ""
+      window:
+        start: 2026-10-07T08:00:00Z
+        end: 2026-10-07T08:45:00Z
+      mechanism: boundary
+    - id: inc-0006
+      title: Secret store unavailable
+      fault:
+        kind: stop
+        target: platform/secret-store
+        severity: 0
+        by: ""
+      window:
+        start: 2026-10-07T12:00:00Z
+        end: 2026-10-07T12:30:00Z
+      mechanism: total
+  degradations:
+    - kind: drop_edges
+      fraction: 0.15
+      days: 0
+      hours: 0
+      note: Part of the dependency map was never written down
+    - kind: impact_unknown
+      fraction: 0.5
+      days: 0
+      hours: 0
+      note: Only one soft dependency was ever measured
+    - kind: provisioned_only
+      fraction: 0.4
+      days: 0
+      hours: 0
+      note: Tenant-to-feature mapping comes from the billing plan, not from traffic
+    - kind: skew_last_verified
+      fraction: 0
+      days: 60
+      hours: 0
+      note: The dependency map was last reviewed two months ago
+    - kind: wrong_scope
+      fraction: 0.2
+      days: 0
+      hours: 0
+      note: Some usage exports mix tenants' own API traffic with the platform's
+    - kind: shift_incident
+      fraction: 0
+      days: 0
+      hours: 1
+      note: Windows were recorded in British Summer Time and labelled UTC
+  backtest:
+    max_ratio: 3
+    ranking_top_n: 3
+    min_incidents: 6
+    required_mechanisms:
+      - single_hop
+      - partial
+      - shared_infrastructure
+      - total
+      - boundary
+    declared_at: 2026-11-27T12:00:00Z
+    declared_by: tenancy-saas world spec
+    rationale: The toy gateway's bar, unchanged, so the two worlds score the same estimator against the same standard.

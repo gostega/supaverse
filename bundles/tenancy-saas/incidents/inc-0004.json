@@ -1,0 +1,20 @@
+{
+  "id": "inc-0004",
+  "title": "Shared database unavailable",
+  "fault": {
+    "kind": "stop",
+    "target": "platform/postgres"
+  },
+  "window": {
+    "start": "2026-10-06T15:00:00Z",
+    "end": "2026-10-06T15:20:00Z"
+  },
+  "time_mode": "computed",
+  "service": "postgres",
+  "impaired": {
+    "api-gateway": 1,
+    "app": 1,
+    "export-worker": 1,
+    "postgres": 1
+  }
+}

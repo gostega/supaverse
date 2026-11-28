@@ -3,6 +3,7 @@ package export
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -153,19 +154,63 @@ func TestBoundaryNodeNamedWhenPartyHasNoName(t *testing.T) {
 	}
 }
 
-// The committed fixture is what consumers read; regenerating it must give
-// the same bytes. If this fails after a deliberate change to generation,
-// bump internal/version and run `make bundles`.
-func TestCommittedBundleIsCurrent(t *testing.T) {
-	fixture := "../bundles/toy-gateway"
-	if _, err := os.Stat(fixture); err != nil {
-		t.Skip("no committed bundle yet")
+// The committed fixtures are what consumers read; regenerating each from
+// spec/worlds/<name>.yaml must give the same bytes. If this fails after a
+// deliberate change to generation, bump internal/version and run `make
+// bundles`.
+func TestCommittedBundlesAreCurrent(t *testing.T) {
+	entries, err := os.ReadDir("../bundles")
+	if err != nil {
+		t.Skip("no committed bundles")
 	}
-	dir := t.TempDir()
-	if err := Write(toyRun(t), dir, false); err != nil {
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		n++
+		t.Run(e.Name(), func(t *testing.T) {
+			w, err := spec.Load("../spec/worlds/" + e.Name() + ".yaml")
+			if err != nil {
+				t.Fatalf("bundles/%s has no world spec: %v", e.Name(), err)
+			}
+			run, err := gen.Generate(w, w.Seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			if err := Write(run, dir, false); err != nil {
+				t.Fatal(err)
+			}
+			compareTrees(t, "../bundles/"+e.Name(), dir)
+		})
+	}
+	if n < 2 {
+		t.Errorf("%d committed bundles, want both example worlds", n)
+	}
+}
+
+// Daily buckets aggregate the hourly series: each row is the sum of its 24
+// hours, rows tile the horizon, and the truth underneath is unchanged.
+func TestDailyBucketsSumTheHourlySeries(t *testing.T) {
+	w, err := spec.Load("../spec/worlds/tenancy-saas.yaml")
+	if err != nil {
 		t.Fatal(err)
 	}
-	compareTrees(t, fixture, dir)
+	run, _ := gen.Generate(w, w.Seed)
+	regs, _, _ := Build(run)
+	if got, want := len(regs.Volume), len(run.Units)*w.Horizon.Hours/24; got != want {
+		t.Fatalf("%d volume rows, want %d (one per tenant per day)", got, want)
+	}
+	u := run.Units[0]
+	var day0 float64
+	for h := 0; h < 24; h++ {
+		day0 += u.Volume["workspace"][h]
+	}
+	row := regs.Volume[0]
+	if row.ExposureUnitID != u.ID || row.Value != day0 || row.PeriodStart != "2026-10-05T00:00:00Z" || row.PeriodEnd != "2026-10-06T00:00:00Z" {
+		t.Errorf("first row %+v, want %s day 0 = %v", row, u.ID, day0)
+	}
 }
 
 func compareTrees(t *testing.T, a, b string) {
@@ -418,5 +463,245 @@ func TestUnmeasurableSoftEdgeIsAnError(t *testing.T) {
 	}
 	if _, _, err := Build(run); err == nil || !strings.Contains(err.Error(), "cannot be measured") {
 		t.Fatalf("want an unmeasurable-edge error, got %v", err)
+	}
+}
+
+func toyArtifacts(t *testing.T) (*gen.Run, *Registers, []Incident, []Applied, map[string]string) {
+	t.Helper()
+	run := toyRun(t)
+	regs, incidents, _ := Build(run)
+	observed, obsInc, applied, err := Degrade(run.World, run.Seed, regs, incidents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs, err := Artifacts(run, observed, obsInc, applied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run, observed, obsInc, applied, docs
+}
+
+// Nothing in the documents is ahead of observed/: a dependency the
+// drop_edges degradation removed is missing from its team's page, and an
+// edge whose impact factor was lost says so.
+func TestWikiFollowsTheObservedRegisters(t *testing.T) {
+	_, observed, _, applied, docs := toyArtifacts(t)
+	var dropped []string
+	for _, a := range applied {
+		if a.Kind == spec.DegradeDropEdges {
+			for _, e := range a.Details["dropped"].([]string) {
+				dropped = append(dropped, e)
+			}
+		}
+	}
+	if len(dropped) == 0 {
+		t.Fatal("the toy world should drop at least one edge")
+	}
+	names := map[string]string{}
+	owner := map[string]string{}
+	for _, s := range observed.Services {
+		names[s.ID], owner[s.ID] = s.Name, s.Owner
+	}
+	for _, e := range dropped {
+		parts := strings.SplitN(e, "->", 2)
+		page := docs["wiki/"+owner[parts[0]]+".md"]
+		section := page[strings.Index(page, "## "+names[parts[0]]):]
+		if next := strings.Index(section[3:], "\n## "); next >= 0 {
+			section = section[:next+3]
+		}
+		if strings.Contains(section, "- "+names[parts[1]]+" (") {
+			t.Errorf("dropped edge %s still on the wiki:\n%s", e, section)
+		}
+	}
+	unmeasured := 0
+	for _, d := range observed.Dependencies {
+		if d.ImpactFactor == nil {
+			unmeasured++
+		}
+	}
+	got := 0
+	for _, p := range docs {
+		got += strings.Count(p, "impact not measured")
+	}
+	if got != unmeasured {
+		t.Errorf("%d edges without an impact factor, %d say so on the wiki", unmeasured, got)
+	}
+}
+
+func TestExactlyOneDisputedEndTime(t *testing.T) {
+	_, _, _, _, docs := toyArtifacts(t)
+	n := 0
+	for path, body := range docs {
+		if strings.HasPrefix(path, "pirs/") && strings.Contains(body, "end time is disputed") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d PIRs dispute their end time, want 1", n)
+	}
+}
+
+func TestArtifactsAreLinted(t *testing.T) {
+	if err := spec.LintText("x", "see the status page at status.somewhere.com"); err == nil {
+		t.Fatal("LintText should reject a hostname")
+	}
+	_, _, _, _, docs := toyArtifacts(t)
+	for _, want := range []string{"README.md", "severity.md", "config/provisioning.csv", "pirs/inc-0001.md", "chat/inc-0001.md"} {
+		if docs[want] == "" {
+			t.Errorf("artifacts/%s missing", want)
+		}
+	}
+}
+
+type worldDocs struct {
+	path     string
+	run      *gen.Run
+	key      *Registers
+	observed *Registers
+	obsInc   []Incident
+	docs     map[string]string
+}
+
+// everyWorldsArtifacts generates the documents for every example world, so a
+// new world meets the document tests the day it is added.
+func everyWorldsArtifacts(t *testing.T) []worldDocs {
+	t.Helper()
+	paths, _ := filepath.Glob("../spec/worlds/*.yaml")
+	if len(paths) < 2 {
+		t.Fatalf("%d example worlds, want both", len(paths))
+	}
+	var out []worldDocs
+	for _, p := range paths {
+		w, err := spec.Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, err := gen.Generate(w, w.Seed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, incidents, err := Build(run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		observed, obsInc, applied, err := Degrade(w, run.Seed, key, incidents)
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs, err := Artifacts(run, observed, obsInc, applied)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		out = append(out, worldDocs{p, run, key, observed, obsInc, docs})
+	}
+	return out
+}
+
+// In every world, a review's times read in the zone it names are the
+// observed window, and the label matches the mistake the world's
+// shift_incident note describes.
+func TestEveryPIRRecordsTheObservedWindowUnderItsOwnLabel(t *testing.T) {
+	label := map[string]string{"toy-gateway": "UTC+10", "tenancy-saas": "UTC"}
+	for _, wd := range everyWorldsArtifacts(t) {
+		name := wd.run.World.Name
+		for _, inc := range wd.obsInc {
+			pir := wd.docs["pirs/"+inc.ID+".md"]
+			i := strings.Index(pir, "All times ")
+			if i < 0 {
+				t.Fatalf("%s %s: no zone label", name, inc.ID)
+			}
+			got := strings.TrimSuffix(strings.SplitN(pir[i+len("All times "):], "\n", 2)[0], ".")
+			if want, ok := label[name]; ok && got != want {
+				t.Errorf("%s %s: labelled %s, want %s", name, inc.ID, got, want)
+			}
+			off := 0
+			if got != "UTC" {
+				fmt.Sscanf(strings.TrimPrefix(got, "UTC"), "%d", &off)
+			}
+			start, _ := time.Parse(time.RFC3339, inc.Window.Start)
+			local := start.Add(time.Duration(off) * time.Hour)
+			want := local.Format("Monday 2 January 2006") + ", between " + local.Format("15:04")
+			if !strings.Contains(pir, want) {
+				t.Errorf("%s %s: does not convert to the observed window (%s):\n%s", name, inc.ID, want, pir)
+			}
+		}
+	}
+}
+
+// The documents speak the world's vocabulary: a world whose products and
+// customers have nothing to do with payments gets no payments wording.
+func TestArtifactsUseTheWorldsVocabulary(t *testing.T) {
+	for _, wd := range everyWorldsArtifacts(t) {
+		w := wd.run.World
+		own := strings.ToLower(w.Party(w.Observer).Name)
+		for _, p := range w.Party(w.Observer).Products {
+			own += " " + strings.ToLower(p.Name)
+		}
+		for _, p := range w.Populations {
+			own += " " + strings.ToLower(p.Kind)
+		}
+		for _, word := range []string{"payment", "merchant", "finance"} {
+			if strings.Contains(own, word) {
+				continue
+			}
+			for _, path := range sortedPaths(wd.docs) {
+				if strings.Contains(strings.ToLower(wd.docs[path]), word) {
+					t.Errorf("%s artifacts/%s says %q, which nothing in the world does", w.Name, path, word)
+				}
+			}
+		}
+	}
+}
+
+// A review quotes what monitoring saw, per attempt, on the world's real
+// graph; the register carries the outcome after retries (ADR 0007, 0008).
+// The two must never coincide, or the review becomes a copy of the answer
+// key: every soft edge's register factor differs from its per-attempt loss
+// even rounded to the percent a review prints, and every review's share is
+// the per-attempt figure.
+func TestReviewShareIsNotTheRegisterFactor(t *testing.T) {
+	checked := 0
+	for _, wd := range everyWorldsArtifacts(t) {
+		w := wd.run.World
+		obs := w.Party(w.Observer)
+		factor := map[string]float64{}
+		for _, d := range wd.key.Dependencies {
+			factor[EdgeID(d)] = *d.ImpactFactor
+		}
+		for _, d := range obs.Dependencies {
+			if d.Loss <= 0 || d.Loss >= 1 {
+				continue
+			}
+			id := ServiceID(obs.ID, d.From) + "->" + ServiceID(obs.ID, d.On)
+			f, ok := factor[id]
+			if !ok {
+				t.Fatalf("%s: no register row for %s", w.Name, id)
+			}
+			if math.Round(f*100) == math.Round(d.Loss*100) {
+				t.Errorf("%s %s: register factor %v reads as the per-attempt loss %v", w.Name, id, f, d.Loss)
+			}
+			checked++
+		}
+		var entry string
+		for _, p := range obs.Products {
+			if p.Metric == w.Metric {
+				entry = p.Entry
+				break
+			}
+		}
+		for _, inc := range wd.obsInc {
+			share := gen.Impair(w, inc.Fault)[entry]
+			pir := wd.docs["pirs/"+inc.ID+".md"]
+			if share <= 0 {
+				continue
+			}
+			want := fmt.Sprintf("about %d%% of requests to", int(math.Round(share*100)))
+			if !strings.Contains(pir, want) {
+				t.Errorf("%s %s: review does not quote the per-attempt share (%q):\n%s", w.Name, inc.ID, want, pir)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no soft edge in any example world")
 	}
 }

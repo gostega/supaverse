@@ -1,0 +1,19 @@
+{
+  "id": "inc-0005",
+  "title": "Identity provider outage",
+  "fault": {
+    "kind": "stop",
+    "target": "idp/sso"
+  },
+  "window": {
+    "start": "2026-10-07T08:00:00Z",
+    "end": "2026-10-07T08:45:00Z"
+  },
+  "time_mode": "computed",
+  "service": "idp.sso",
+  "impaired": {
+    "api-gateway": 0.9,
+    "auth": 0.9,
+    "idp.sso": 1
+  }
+}
