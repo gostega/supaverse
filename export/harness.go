@@ -43,8 +43,9 @@ type HarnessActual struct {
 // recorded them, after degradations). Actual is the same truth on both
 // sides; only the window differs, because the truth of what was lost does
 // not depend on what anyone wrote down.
-func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIncident) {
+func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIncident, err error) {
 	w := run.World
+	m := newMeter(run)
 	byID := map[string]*truth.Summary{}
 	for i := range run.Truth {
 		byID[run.Truth[i].Incident] = &run.Truth[i]
@@ -62,9 +63,13 @@ func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIn
 				specInc = si
 			}
 		}
+		sev, err := degradeSeverity(m, w, specInc.Fault)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", inc.ID, err)
+		}
 		row := HarnessIncident{
 			ID: inc.ID, ImpairedService: inc.Service, Mechanism: mechanism(w, specInc, inc),
-			Severity: degradeSeverity(run, specInc.Fault),
+			Severity: sev,
 			Actual:   HarnessActual{Metric: w.Metric, Units: map[string]float64{}, Source: "supaverse truth log, level 0 (computed)"},
 			Notes:    inc.Title,
 		}
@@ -90,7 +95,7 @@ func Harness(run *gen.Run, incidents, observed []Incident) (key, obs []HarnessIn
 		key = append(key, k)
 		obs = append(obs, o)
 	}
-	return key, obs
+	return key, obs, nil
 }
 
 // CheckTolerance refuses a tolerance the world cannot meet: more incidents
@@ -122,11 +127,11 @@ func CheckTolerance(b *spec.Backtest, rows []HarnessIncident) error {
 // after retries (ADR 0007), not the per-attempt share the spec declares. A
 // stop or a starve is total and returns 0 so the field is omitted, which the
 // schema reads as 1.
-func degradeSeverity(run *gen.Run, f spec.Fault) float64 {
+func degradeSeverity(m *meter, w *spec.World, f spec.Fault) (float64, error) {
 	if f.Kind == spec.FaultDegrade && f.Severity > 0 && f.Severity < 1 {
-		return effectiveFraction(run, f.Target, f.Severity)
+		return m.fraction(w, f.Target, f.Severity)
 	}
-	return 0
+	return 0, nil
 }
 
 // mechanism names the failure mechanism in the harness's vocabulary. The

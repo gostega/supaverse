@@ -256,7 +256,10 @@ func TestHarnessRowsMatchTruthAndSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, obs := Harness(run, incidents, obsInc)
+	key, obs, err := Harness(run, incidents, obsInc)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := ValidateDoc("incidents.json", key); err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +349,10 @@ func TestExplicitMechanismWins(t *testing.T) {
 	w.Incidents[0].Mechanism = "other"
 	run, _ := gen.Generate(w, w.Seed)
 	_, incidents, _ := Build(run)
-	key, _ := Harness(run, incidents, incidents)
+	key, _, err := Harness(run, incidents, incidents)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if key[0].Mechanism != "other" {
 		t.Fatalf("got %q", key[0].Mechanism)
 	}
@@ -388,5 +394,73 @@ func TestEdgeFactorsAreMeasuredAfterRetries(t *testing.T) {
 	// The per-attempt value is still the world's: world.yaml carries it.
 	if run.World.Parties[0].Dependencies[0].Loss != 0.65 {
 		t.Error("the spec's per-attempt loss must not be rewritten")
+	}
+}
+
+// An edge that only a product in another metric crosses is weighted by that
+// product's own traffic, so the register never mixes a per-attempt value in
+// among post-retry ones. The toy reporting product counts requests, not
+// value, and is the only traffic through reporting's edges.
+func TestSoftEdgeCrossedOnlyInAnotherMetricIsMeasured(t *testing.T) {
+	w, _ := spec.Load("../spec/worlds/toy-gateway.yaml")
+	deps := w.Parties[0].Dependencies
+	found := false
+	for i := range deps {
+		if strings.HasSuffix(deps[i].From, "reporting") && strings.HasSuffix(deps[i].On, "shared-cache") {
+			deps[i].Loss, found = 0.5, true
+		}
+	}
+	if !found {
+		t.Fatal("toy world has no reporting -> shared-cache edge")
+	}
+	run, err := gen.Generate(w, w.Seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	regs, _, err := Build(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var num, den float64
+	for _, u := range run.Units {
+		var v float64
+		for _, x := range u.Volume["reporting"] {
+			v += x
+		}
+		num += v * math.Pow(0.5, float64(w.Personas[u.Persona].Retries+1))
+		den += v
+	}
+	want := math.Round(num/den*1e6) / 1e6
+	for _, d := range regs.Dependencies {
+		if EdgeID(d) == "reporting->shared-cache" {
+			if *d.ImpactFactor != want {
+				t.Fatalf("reporting->shared-cache: got %v, want %v weighted by reporting requests (per-attempt 0.5)", *d.ImpactFactor, want)
+			}
+			return
+		}
+	}
+	t.Fatal("no reporting->shared-cache row")
+}
+
+// A soft edge no traffic crosses cannot be measured after retries, and the
+// exporter says so rather than writing the per-attempt share.
+func TestUnmeasurableSoftEdgeIsAnError(t *testing.T) {
+	w, _ := spec.Load("../spec/worlds/toy-gateway.yaml")
+	gw := &w.Parties[0]
+	ledger := ""
+	for _, d := range gw.Dependencies {
+		if strings.HasSuffix(d.On, "ledger") {
+			ledger = d.On
+		}
+	}
+	from := strings.TrimSuffix(ledger, "ledger") + "batch"
+	gw.Systems = append(gw.Systems, spec.System{ID: "batch", Name: "Nightly batch", Category: "api", Owner: "data-team"})
+	gw.Dependencies = append(gw.Dependencies, spec.Dependency{From: from, On: ledger, Kind: "data", Loss: 0.5})
+	run, err := gen.Generate(w, w.Seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Build(run); err == nil || !strings.Contains(err.Error(), "cannot be measured") {
+		t.Fatalf("want an unmeasurable-edge error, got %v", err)
 	}
 }

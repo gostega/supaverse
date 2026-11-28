@@ -10,7 +10,13 @@ would measure, not the mechanism parameter that produced it:
   share of value lost when the dependency fails completely, after parties
   have retried: the value-weighted mean of `loss^(retries+1)` over the
   parties whose traffic crosses the edge, weighted by the value they intend
-  over the horizon in the world's metric (`export/effective.go`).
+  over the horizon in the world's metric (`export/effective.go`). An edge
+  only a product in another metric crosses (the toy world's `reporting`,
+  counted in requests) is weighted by that product's own traffic, which is
+  what a review of it would measure. A soft edge (`0 < loss < 1`) that no
+  traffic crosses, or that only products in two different non-world metrics
+  cross, has no measurement, and `supaverse bundle` fails on it rather than
+  write the per-attempt share beside post-retry ones.
 - A partial degrade's `severity` in `<side>/incidents.json` is measured the
   same way at the fault's target.
 - A party's failover stays on its own usage row as before; it is not folded
