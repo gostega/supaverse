@@ -18,8 +18,8 @@ check:
 
 ## bundles: regenerate the committed fixture bundles (after a deliberate change and a version bump)
 bundles:
-	go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out bundles/toy-gateway --force
+	@for w in spec/worlds/*.yaml; do n=$$(basename $$w .yaml); go run ./cmd/supaverse bundle $$w --out bundles/$$n --force || exit 1; done
 
-## backtest: blast-radius's harness over the toy bundle, answer key and observed (needs ../blast-radius at the pinned commit, or $$BLAST_RADIUS)
+## backtest: blast-radius's harness over every committed bundle, answer key and observed (needs ../blast-radius at the pinned commit, or $$BLAST_RADIUS)
 backtest:
-	scripts/backtest.sh bundles/toy-gateway
+	@for w in spec/worlds/*.yaml; do scripts/backtest.sh bundles/$$(basename $$w .yaml) || exit 1; done

@@ -129,6 +129,7 @@ func Build(run *gen.Run) (*Registers, []Incident, error) {
 	ix := w.Index()
 	verified := ts(w.Horizon.Start)
 	regs := &Registers{}
+	m := newMeter(run)
 
 	for _, s := range obs.Systems {
 		regs.Services = append(regs.Services, ServiceRow{
@@ -151,7 +152,13 @@ func Build(run *gen.Run) (*Registers, []Incident, error) {
 		}
 	}
 	for _, d := range obs.Dependencies {
-		loss := d.Loss
+		// The world's measured outcome through this edge, after retries: what
+		// a post-incident review would record (ADR 0007). The spec's per-attempt
+		// loss stays in world.yaml.
+		loss, err := m.fraction(w, d.From, d.Loss)
+		if err != nil {
+			return nil, nil, fmt.Errorf("dependency %s -> %s: %w", d.From, d.On, err)
+		}
 		regs.Dependencies = append(regs.Dependencies, DependencyRow{
 			ServiceID: ServiceID(obs.ID, d.From), DependsOnID: ServiceID(obs.ID, d.On), Kind: d.Kind,
 			ImpactFactor: &loss, Source: "observed_traffic", Confidence: "observed", LastVerifiedAt: verified, Notes: d.Notes,
@@ -175,10 +182,18 @@ func Build(run *gen.Run) (*Registers, []Incident, error) {
 				row.Notes = u.Fallback.Note
 			}
 			regs.Usage = append(regs.Usage, row)
-			for b, t := range run.Buckets {
+			// Volume rows at the world's bucket length (horizon.bucket_hours);
+			// the hourly series underneath is what the truth is computed on.
+			bh := w.Horizon.Bucket()
+			for b := 0; b < len(run.Buckets); b += bh {
+				var v float64
+				for h := b; h < b+bh && h < len(run.Buckets); h++ {
+					v += u.Volume[pid][h]
+				}
+				t := run.Buckets[b]
 				regs.Volume = append(regs.Volume, VolumeRow{
-					ExposureUnitID: u.ID, Metric: prod.Metric, Value: u.Volume[pid][b],
-					PeriodStart: ts(t), PeriodEnd: ts(t.Add(time.Hour)), Scope: "owned", Source: "adapter_query",
+					ExposureUnitID: u.ID, Metric: prod.Metric, Value: v,
+					PeriodStart: ts(t), PeriodEnd: ts(t.Add(time.Duration(bh) * time.Hour)), Scope: "owned", Source: "adapter_query",
 				})
 			}
 		}

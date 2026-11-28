@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -176,5 +177,30 @@ parties: [{ id: g, kind: gateway }]
 	}
 	if !strings.HasPrefix(strings.TrimSpace(first), `curve "a"`) {
 		t.Errorf("errors not in key order:\n%s", first)
+	}
+}
+
+func TestBucketHoursMustTileTheDay(t *testing.T) {
+	for _, tc := range []struct {
+		bucket int
+		start  string
+		hours  int
+		want   string
+	}{
+		{5, "2026-01-01T00:00:00Z", 24, "must divide a day"},
+		{24, "2026-01-01T00:00:00Z", 36, "does not divide horizon.hours"},
+		{24, "2026-01-01T06:00:00Z", 48, "bucket boundary"},
+	} {
+		src := fmt.Sprintf("version: 1\nname: w\nseed: 1\nhorizon: { start: %s, hours: %d, bucket_hours: %d }\nmetric: m\nobserver: g\nparties: [{ id: g, kind: gateway }]\n", tc.start, tc.hours, tc.bucket)
+		if _, err := Parse([]byte(src)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("bucket %d from %s over %dh: want %q, got %v", tc.bucket, tc.start, tc.hours, tc.want, err)
+		}
+	}
+	w, err := Load("worlds/tenancy-saas.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Horizon.Bucket() != 24 {
+		t.Errorf("tenancy-saas exports daily buckets, got %d", w.Horizon.Bucket())
 	}
 }

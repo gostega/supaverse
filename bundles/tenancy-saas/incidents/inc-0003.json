@@ -1,0 +1,22 @@
+{
+  "id": "inc-0003",
+  "title": "Bulk export floods the job queue",
+  "fault": {
+    "kind": "starve",
+    "target": "platform/job-queue",
+    "by": "platform/export-worker"
+  },
+  "window": {
+    "start": "2026-10-06T09:00:00Z",
+    "end": "2026-10-06T10:00:00Z"
+  },
+  "time_mode": "computed",
+  "service": "job-queue",
+  "impaired": {
+    "api-gateway": 0.5,
+    "app": 0.5,
+    "cron": 1,
+    "export-worker": 1,
+    "job-queue": 1
+  }
+}

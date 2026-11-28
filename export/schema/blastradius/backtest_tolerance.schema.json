@@ -16,7 +16,14 @@
       "type": "integer",
       "minimum": 1,
       "default": 3,
-      "description": "The set of the top N units by predicted exposure must equal the top N by actual loss."
+      "description": "The ranking rule, stated once: each of the top N units by actual loss must be among the predicted worst-hit, meaning its predicted exposure is at least the N-th largest predicted exposure times (1 - ranking_tie_tolerance). With complete actuals the check also runs the other way. A PIR usually names the worst three; N=3 matches that."
+    },
+    "ranking_tie_tolerance": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.05,
+      "description": "Tie band at rank N. A unit within this fraction of the N-th predicted exposure counts as among the worst-hit, so a rounded PIR figure and a one-percent difference in prediction cannot decide a pass."
     },
     "min_incidents": { "type": "integer", "minimum": 1, "default": 1 },
     "required_mechanisms": {

@@ -1,0 +1,466 @@
+{
+  "incident": "inc-0005",
+  "title": "Identity provider outage",
+  "window": [
+    "2026-10-07T08:00:00Z",
+    "2026-10-07T08:45:00Z"
+  ],
+  "time_mode": "computed",
+  "impairment": {
+    "idp/sso": 1,
+    "platform/api-gateway": 0.9,
+    "platform/auth": 0.9
+  },
+  "by_depth": [
+    {
+      "depth": 1,
+      "parties": 40,
+      "affected_parties": 40,
+      "lost_value": {
+        "request_count": 971515
+      }
+    }
+  ],
+  "units": [
+    {
+      "party": "t-0000",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 44075,
+      "lost_value": 32131,
+      "recovered_value": 0,
+      "attempts": 119443,
+      "failed": 32131
+    },
+    {
+      "party": "t-0001",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 823,
+      "lost_value": 667,
+      "recovered_value": 0,
+      "attempts": 1564,
+      "failed": 667
+    },
+    {
+      "party": "t-0002",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 219,
+      "lost_value": 177,
+      "recovered_value": 0,
+      "attempts": 416,
+      "failed": 177
+    },
+    {
+      "party": "t-0003",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 38035,
+      "lost_value": 27728,
+      "recovered_value": 0,
+      "attempts": 103075,
+      "failed": 27728
+    },
+    {
+      "party": "t-0004",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 542,
+      "lost_value": 439,
+      "recovered_value": 0,
+      "attempts": 1030,
+      "failed": 439
+    },
+    {
+      "party": "t-0005",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 84971,
+      "lost_value": 50175,
+      "recovered_value": 0,
+      "attempts": 347965,
+      "failed": 50175
+    },
+    {
+      "party": "t-0006",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 267,
+      "lost_value": 216,
+      "recovered_value": 0,
+      "attempts": 507,
+      "failed": 216
+    },
+    {
+      "party": "t-0007",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 164,
+      "lost_value": 133,
+      "recovered_value": 0,
+      "attempts": 312,
+      "failed": 133
+    },
+    {
+      "party": "t-0008",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 40538,
+      "lost_value": 29552,
+      "recovered_value": 0,
+      "attempts": 109858,
+      "failed": 29552
+    },
+    {
+      "party": "t-0009",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 265,
+      "lost_value": 215,
+      "recovered_value": 0,
+      "attempts": 503,
+      "failed": 215
+    },
+    {
+      "party": "t-0010",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 69712,
+      "lost_value": 50820,
+      "recovered_value": 0,
+      "attempts": 188920,
+      "failed": 50820
+    },
+    {
+      "party": "t-0011",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 356,
+      "lost_value": 288,
+      "recovered_value": 0,
+      "attempts": 676,
+      "failed": 288
+    },
+    {
+      "party": "t-0012",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 100,
+      "lost_value": 81,
+      "recovered_value": 0,
+      "attempts": 190,
+      "failed": 81
+    },
+    {
+      "party": "t-0013",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 46195,
+      "lost_value": 33676,
+      "recovered_value": 0,
+      "attempts": 125188,
+      "failed": 33676
+    },
+    {
+      "party": "t-0014",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 448,
+      "lost_value": 363,
+      "recovered_value": 0,
+      "attempts": 851,
+      "failed": 363
+    },
+    {
+      "party": "t-0015",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 310,
+      "lost_value": 176,
+      "recovered_value": 75,
+      "attempts": 589,
+      "failed": 176
+    },
+    {
+      "party": "t-0016",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 420,
+      "lost_value": 238,
+      "recovered_value": 102,
+      "attempts": 798,
+      "failed": 238
+    },
+    {
+      "party": "t-0017",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 497,
+      "lost_value": 403,
+      "recovered_value": 0,
+      "attempts": 944,
+      "failed": 403
+    },
+    {
+      "party": "t-0018",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 206,
+      "lost_value": 167,
+      "recovered_value": 0,
+      "attempts": 391,
+      "failed": 167
+    },
+    {
+      "party": "t-0019",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 743,
+      "lost_value": 602,
+      "recovered_value": 0,
+      "attempts": 1412,
+      "failed": 602
+    },
+    {
+      "party": "t-0020",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 110828,
+      "lost_value": 65443,
+      "recovered_value": 0,
+      "attempts": 453852,
+      "failed": 65443
+    },
+    {
+      "party": "t-0021",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 63872,
+      "lost_value": 46563,
+      "recovered_value": 0,
+      "attempts": 173093,
+      "failed": 46563
+    },
+    {
+      "party": "t-0022",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 344,
+      "lost_value": 279,
+      "recovered_value": 0,
+      "attempts": 654,
+      "failed": 279
+    },
+    {
+      "party": "t-0023",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 949,
+      "lost_value": 538,
+      "recovered_value": 231,
+      "attempts": 1803,
+      "failed": 538
+    },
+    {
+      "party": "t-0024",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 47387,
+      "lost_value": 24182,
+      "recovered_value": 10364,
+      "attempts": 128419,
+      "failed": 24182
+    },
+    {
+      "party": "t-0025",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 55322,
+      "lost_value": 40330,
+      "recovered_value": 0,
+      "attempts": 149923,
+      "failed": 40330
+    },
+    {
+      "party": "t-0026",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 37619,
+      "lost_value": 27424,
+      "recovered_value": 0,
+      "attempts": 101947,
+      "failed": 27424
+    },
+    {
+      "party": "t-0027",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 60039,
+      "lost_value": 43768,
+      "recovered_value": 0,
+      "attempts": 162706,
+      "failed": 43768
+    },
+    {
+      "party": "t-0028",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 207,
+      "lost_value": 168,
+      "recovered_value": 0,
+      "attempts": 393,
+      "failed": 168
+    },
+    {
+      "party": "t-0029",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 188,
+      "lost_value": 152,
+      "recovered_value": 0,
+      "attempts": 357,
+      "failed": 152
+    },
+    {
+      "party": "t-0030",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 20689,
+      "lost_value": 15082,
+      "recovered_value": 0,
+      "attempts": 56067,
+      "failed": 15082
+    },
+    {
+      "party": "t-0031",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 65284,
+      "lost_value": 47592,
+      "recovered_value": 0,
+      "attempts": 176920,
+      "failed": 47592
+    },
+    {
+      "party": "t-0032",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 76631,
+      "lost_value": 45250,
+      "recovered_value": 0,
+      "attempts": 313812,
+      "failed": 45250
+    },
+    {
+      "party": "t-0033",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 67962,
+      "lost_value": 49544,
+      "recovered_value": 0,
+      "attempts": 184177,
+      "failed": 49544
+    },
+    {
+      "party": "t-0034",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 203,
+      "lost_value": 164,
+      "recovered_value": 0,
+      "attempts": 386,
+      "failed": 164
+    },
+    {
+      "party": "t-0035",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 51,
+      "lost_value": 41,
+      "recovered_value": 0,
+      "attempts": 97,
+      "failed": 41
+    },
+    {
+      "party": "t-0036",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 306164,
+      "lost_value": 180787,
+      "recovered_value": 0,
+      "attempts": 1253772,
+      "failed": 180787
+    },
+    {
+      "party": "t-0037",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 101984,
+      "lost_value": 74346,
+      "recovered_value": 0,
+      "attempts": 276377,
+      "failed": 74346
+    },
+    {
+      "party": "t-0038",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 137453,
+      "lost_value": 81165,
+      "recovered_value": 0,
+      "attempts": 562884,
+      "failed": 81165
+    },
+    {
+      "party": "t-0039",
+      "depth": 1,
+      "product": "workspace",
+      "metric": "request_count",
+      "intended_value": 555,
+      "lost_value": 450,
+      "recovered_value": 0,
+      "attempts": 1054,
+      "failed": 450
+    }
+  ]
+}

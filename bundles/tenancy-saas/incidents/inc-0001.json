@@ -1,0 +1,17 @@
+{
+  "id": "inc-0001",
+  "title": "API gateway down",
+  "fault": {
+    "kind": "stop",
+    "target": "platform/api-gateway"
+  },
+  "window": {
+    "start": "2026-10-05T10:00:00Z",
+    "end": "2026-10-05T10:30:00Z"
+  },
+  "time_mode": "computed",
+  "service": "api-gateway",
+  "impaired": {
+    "api-gateway": 1
+  }
+}

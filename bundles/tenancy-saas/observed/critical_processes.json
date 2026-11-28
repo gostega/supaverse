@@ -1,0 +1,6 @@
+[
+  {"id":"sign-in","name":"Tenant sign-in","stated_tier":1,"depends_on":["api-gateway"],"framework_reference":"Severity policy, tier 1","source":"document"},
+  {"id":"billing-run","name":"Nightly billing run","stated_tier":1,"depends_on":["cron"],"framework_reference":"Severity policy, tier 1","source":"document"},
+  {"id":"search","name":"Workspace search","stated_tier":2,"depends_on":["search"],"framework_reference":"Severity policy, tier 2","source":"document"},
+  {"id":"export","name":"Data export","stated_tier":3,"depends_on":["export-worker"],"framework_reference":"Severity policy, tier 3","source":"document"}
+]

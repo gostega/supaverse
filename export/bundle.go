@@ -29,7 +29,7 @@ type WorldFile struct {
 }
 
 // bundleEntries is everything a bundle directory holds.
-var bundleEntries = []string{"world.yaml", "registers", "observed", "incidents", "truth"}
+var bundleEntries = []string{"world.yaml", "registers", "observed", "incidents", "truth", "artifacts"}
 
 // Write writes a bundle directory. dir must not exist or must be empty
 // unless force is set: a bundle is immutable once written.
@@ -56,7 +56,10 @@ func Write(run *gen.Run, dir string, force bool) error {
 	if err != nil {
 		return err
 	}
-	key, obs := Harness(run, incidents, obsIncidents)
+	key, obs, err := Harness(run, incidents, obsIncidents)
+	if err != nil {
+		return err
+	}
 	if key == nil {
 		key, obs = []HarnessIncident{}, []HarnessIncident{}
 	}
@@ -73,6 +76,10 @@ func Write(run *gen.Run, dir string, force bool) error {
 		if err := CheckTolerance(b, key); err != nil {
 			return fmt.Errorf("the world cannot meet its own tolerance: %w", err)
 		}
+	}
+	docs, err := Artifacts(run, observed, obsIncidents, applied)
+	if err != nil {
+		return err
 	}
 	for _, sub := range []string{"registers", "observed", "observed/incidents", "incidents", "truth"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
@@ -138,6 +145,15 @@ func Write(run *gen.Run, dir string, force bool) error {
 	}
 	for _, s := range run.Truth {
 		if err := writeJSON(filepath.Join(dir, "truth", s.Incident+".summary.json"), s); err != nil {
+			return err
+		}
+	}
+	for _, path := range sortedPaths(docs) {
+		full := filepath.Join(dir, "artifacts", filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(full, []byte(docs[path]), 0o644); err != nil {
 			return err
 		}
 	}

@@ -1,6 +1,7 @@
 # ADR 0003 — Truth comes from the world's own mechanics, never from the estimator's formula
 
-Status: accepted, 2026-10-08 (kickoff).
+Status: accepted, 2026-10-08 (kickoff). Amended by ADR 0007: the registers
+carry measured outcomes after retries, not the per-attempt parameters.
 
 ## Decision
 The generator computes what happens from the world's mechanics: a fault fixes
