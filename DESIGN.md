@@ -215,7 +215,11 @@ emu/ parties/ faults/   not yet: levels 1+ (ADR 0006 records the architecture)
 1. World spec + seed + level-0 generator. **Done.**
 2. Level 1 only: ~50 merchant traffic sources against a toy gateway of ~6
    services, stubbed downstreams. **Next.** The toy gateway exists as data
-   (ADR 0005); the emulator does not.
+   (ADR 0005); the emulator does not. `spike/level1/` built its loop at the
+   smallest size (two merchants, one stub) and agrees with level 0. It also
+   showed that a saturated pool sending late records zero loss for a total
+   outage, so lateness must gate whether a run may become a fixture. Its
+   README has the numbers, which were measured in a cloud sandbox.
 3. Truth logging, faults, bundle export. **Done at level 0**: four faults,
    log and summaries, a bundle that validates against blast-radius's schemas.
 4. A blast-radius backtest run against that bundle, with its score. **Done.**

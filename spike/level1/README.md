@@ -15,6 +15,28 @@ go run ./spike/level1 -workers 4 -latency 20ms -policy drop   # the same, droppi
 go run ./spike/level1 -log /tmp/l1.jsonl                # per-intent truth records (truth.Record, Count 1, Actor set)
 ```
 
+## Where these numbers come from
+
+The spike ran in a cloud sandbox container: 4 shared vCPUs, Go 1.24.7 on
+linux/amd64, loopback HTTP only, and nothing else measured about the host.
+It is not representative hardware, so read the results in two groups:
+
+- **Design-level and expected to hold anywhere:**
+  - emulated retries match level 0's `p^(r+1)` while the pool keeps up;
+  - sending late under saturation hides an outage;
+  - `drop` keeps the shares honest but loses volume;
+  - outcomes are deterministic from per-attempt streams.
+- **Measured here and not to be reused as constants:**
+  - the lateness figures (under 30 virtual seconds at 3600x, 16 minutes at
+    36000x);
+  - where the compression ceiling sits;
+  - how many workers and how much stub latency saturate the pool;
+  - the wall times.
+
+  These depend on CPU count, timer resolution, scheduler noise and network
+  stack. Rerun the commands below on the machine level 1 is built on before
+  choosing a lateness bound or a default compression.
+
 ## What it built
 
 - **One virtual clock** (`Clock`), x times wall time. Nothing else reads
