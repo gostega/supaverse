@@ -129,6 +129,7 @@ func Build(run *gen.Run) (*Registers, []Incident, error) {
 	ix := w.Index()
 	verified := ts(w.Horizon.Start)
 	regs := &Registers{}
+	m := newMeter(run)
 
 	for _, s := range obs.Systems {
 		regs.Services = append(regs.Services, ServiceRow{
@@ -154,7 +155,10 @@ func Build(run *gen.Run) (*Registers, []Incident, error) {
 		// The world's measured outcome through this edge, after retries: what
 		// a post-incident review would record (ADR 0007). The spec's per-attempt
 		// loss stays in world.yaml.
-		loss := effectiveFraction(run, d.From, d.Loss)
+		loss, err := m.fraction(w, d.From, d.Loss)
+		if err != nil {
+			return nil, nil, fmt.Errorf("dependency %s -> %s: %w", d.From, d.On, err)
+		}
 		regs.Dependencies = append(regs.Dependencies, DependencyRow{
 			ServiceID: ServiceID(obs.ID, d.From), DependsOnID: ServiceID(obs.ID, d.On), Kind: d.Kind,
 			ImpactFactor: &loss, Source: "observed_traffic", Confidence: "observed", LastVerifiedAt: verified, Notes: d.Notes,
