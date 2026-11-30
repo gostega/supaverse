@@ -34,6 +34,9 @@ var bundleEntries = []string{"world.yaml", "registers", "observed", "incidents",
 // Write writes a bundle directory. dir must not exist or must be empty
 // unless force is set: a bundle is immutable once written.
 func Write(run *gen.Run, dir string, force bool) error {
+	if len(run.World.Populations) == 0 {
+		return fmt.Errorf("world %q has no populations: no customers, so no bundle (an estate-only world exports with `supaverse estate`)", run.World.Name)
+	}
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
 		if !force {
 			return fmt.Errorf("%s is not empty; bundles are immutable (pass --force to rewrite)", dir)
