@@ -11,7 +11,9 @@ Every run records intent and outcome, so the world is also its own oracle.
 
 The first consumer is [blast-radius](https://github.com/gostega/blast-radius),
 which needs worlds with known ground truth to test its exposure model against.
-The contract between them is the [world bundle](docs/bundle.md).
+The contract between them is the [world bundle](docs/bundle.md). For
+monitoring tools a world also exports an [estate](docs/estate.md): one
+organisation's nodes, paths, reported states and the answer key.
 
 ## Try it
 
@@ -19,6 +21,7 @@ The contract between them is the [world bundle](docs/bundle.md).
 make test
 go run ./cmd/supaverse check  spec/worlds/toy-gateway.yaml
 go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/toy --seed 42
+go run ./cmd/supaverse estate spec/worlds/vet-clinic.yaml --out /tmp/estate.json
 ls /tmp/toy            # world.yaml registers/ observed/ incidents/ truth/ artifacts/
 make backtest          # with ../blast-radius checked out: its harness over the bundle, both sides
 ```
@@ -46,6 +49,10 @@ make backtest          # with ../blast-radius checked out: its harness over the 
 - `bundles/tenancy-saas/` — the second fixture, deliberately not payments:
   forty tenants of a SaaS platform, a request count as the metric, daily
   volume buckets, an identity provider at the boundary, six incidents.
+- `export/estate.go` and `bundles/vet-clinic/estate.json` — the estate
+  export and its fixture: a veterinary clinic's six servers, the five
+  journeys its staff use, each node's own state over a week of incidents,
+  and which journeys really suffered.
 - `scripts/backtest.sh` — runs blast-radius's backtest harness over a
   bundle, on the answer key and on the degraded registers, and reports its
   verdict against the tolerance the world declared.
