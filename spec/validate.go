@@ -3,6 +3,7 @@ package spec
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"reflect"
 	"regexp"
 	"sort"
@@ -106,6 +107,23 @@ func (w *World) Validate() error {
 			seenSys[s.ID] = true
 			if !systemCategories[s.Category] {
 				bad("party %q: system %q: category %q unknown", p.ID, s.ID, s.Category)
+			}
+			if s.Host != "" && !testHost.MatchString(s.Host) {
+				bad("party %q: system %q: host %q must be a name under the reserved .test domain; nothing real in a spec", p.ID, s.ID, s.Host)
+			}
+			if s.Address != "" && !privateAddress(s.Address) {
+				bad("party %q: system %q: address %q must be a private (RFC 1918) or documentation (RFC 5737) IPv4 address; nothing real in a spec", p.ID, s.ID, s.Address)
+			}
+			if r := s.Rule; r != nil {
+				if r.DownAt <= 0 || r.DownAt > 1 {
+					bad("party %q: system %q: rule.down_at %v not in (0,1]", p.ID, s.ID, r.DownAt)
+				}
+				if r.DegradedAt != nil && (*r.DegradedAt <= 0 || *r.DegradedAt >= r.DownAt) {
+					bad("party %q: system %q: rule.degraded_at %v must be in (0, down_at)", p.ID, s.ID, *r.DegradedAt)
+				}
+			}
+			if s.ExpectEvery < 0 {
+				bad("party %q: system %q: expect_every must be a positive number of seconds", p.ID, s.ID)
 			}
 		}
 		for _, d := range p.Dependencies {
@@ -444,9 +462,36 @@ func LintText(where, s string) error {
 	return nil
 }
 
+// systemEndpoint is the path of the two fields allowlisted out of the lint:
+// a system's host and address, which Validate checks against testHost and
+// privateAddress instead.
+var systemEndpoint = regexp.MustCompile(`^world\.parties\[\d+\]\.systems\[\d+\]\.(host|address)$`)
+
+// testHost is a DNS name under `.test`, reserved by RFC 2606 and RFC 6761:
+// it can never resolve to anything real.
+var testHost = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+test$`)
+
+// privateAddress is an IPv4 address that cannot be a real public endpoint:
+// RFC 1918 private space or an RFC 5737 documentation range.
+func privateAddress(s string) bool {
+	a, err := netip.ParseAddr(s)
+	if err != nil || !a.Is4() {
+		return false
+	}
+	for _, p := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"} {
+		if netip.MustParsePrefix(p).Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
 func lintNothingReal(w *World) []error {
 	var errs []error
 	walkStrings(reflect.ValueOf(w), "world", func(path, s string) {
+		if systemEndpoint.MatchString(path) {
+			return
+		}
 		switch {
 		case urlLike.MatchString(s):
 			errs = append(errs, fmt.Errorf("%s: %q looks like a URL; nothing real in a spec", path, s))

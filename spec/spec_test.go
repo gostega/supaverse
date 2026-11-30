@@ -204,3 +204,38 @@ func TestBucketHoursMustTileTheDay(t *testing.T) {
 		t.Errorf("tenancy-saas exports daily buckets, got %d", w.Horizon.Bucket())
 	}
 }
+
+func TestSystemEndpointsAreAllowlistedByField(t *testing.T) {
+	base := `
+version: 1
+name: w
+seed: 1
+horizon: { start: 2026-01-01T00:00:00Z, hours: 1 }
+metric: m
+observer: g
+parties:
+  - id: g
+    kind: clinic
+    systems: [{ id: a, %s }]
+`
+	ok := "host: dnsmasq.lab.test, address: 172.28.0.11, rule: { down_at: 0.5, degraded_at: 0.2 }, expect_every: 300"
+	if _, err := Parse([]byte(strings.Replace(base, "%s", ok, 1))); err != nil {
+		t.Fatalf("reserved host and private address rejected: %v", err)
+	}
+	for field, want := range map[string]string{
+		"host: api.somebank.com":                         "reserved .test",
+		"host: lab.test.example":                         "reserved .test",
+		"address: 8.8.8.8":                               "private (RFC 1918)",
+		"address: not-an-ip":                             "private (RFC 1918)",
+		"name: reach it at 172.28.0.11":                  "looks like an IP address",
+		"name: dnsmasq.lab.test, owner: x.somewhere.com": "looks like a hostname",
+		"rule: { down_at: 0 }":                           "rule.down_at",
+		"rule: { down_at: 0.5, degraded_at: 0.5 }":       "rule.degraded_at",
+		"expect_every: -1":                               "expect_every",
+	} {
+		_, err := Parse([]byte(strings.Replace(base, "%s", field, 1)))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", field, want, err)
+		}
+	}
+}
