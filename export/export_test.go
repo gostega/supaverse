@@ -178,15 +178,28 @@ func TestCommittedBundlesAreCurrent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// A directory holds what its world exports: a bundle when the
+			// world has customers, estate.json when it is an estate. Each
+			// is regenerated and compared; nothing else may be there.
 			dir := t.TempDir()
-			if err := Write(run, dir, false); err != nil {
-				t.Fatal(err)
+			if len(w.Populations) > 0 {
+				if err := Write(run, dir, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := os.Stat("../bundles/" + e.Name() + "/estate.json"); err == nil {
+				if err := WriteEstate(run, filepath.Join(dir, "estate.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if entries, _ := os.ReadDir(dir); len(entries) == 0 {
+				t.Fatalf("bundles/%s holds neither a bundle nor an estate.json", e.Name())
 			}
 			compareTrees(t, "../bundles/"+e.Name(), dir)
 		})
 	}
-	if n < 2 {
-		t.Errorf("%d committed bundles, want both example worlds", n)
+	if n < 3 {
+		t.Errorf("%d committed fixtures, want every example world", n)
 	}
 }
 
@@ -575,6 +588,9 @@ func everyWorldsArtifacts(t *testing.T) []worldDocs {
 		w, err := spec.Load(p)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if len(w.Populations) == 0 {
+			continue // an estate-only world writes no documents
 		}
 		run, err := gen.Generate(w, w.Seed)
 		if err != nil {

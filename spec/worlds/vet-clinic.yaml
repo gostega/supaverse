@@ -1,0 +1,110 @@
+# A small veterinary clinic's estate: six servers on one flat private
+# network, five things the staff use every day, and a week of incidents.
+# It has no generated customers, so it has no blast-radius bundle; it exists
+# for the estate export (docs/estate.md): `supaverse estate` turns it into
+# the nodes, paths, state schedule and answer key a monitoring tool is
+# scored against.
+#
+# The five products are the staff's journeys, each seen from the front desk.
+# Every server looks names up on the DNS and DHCP box, so dns is shared
+# infrastructure under every journey. RADIUS keeps its own user list and the
+# two mail daemons authenticate separately, so nothing but domain login
+# needs the domain controller.
+#
+# NOTHING REAL. Hosts are under the reserved `.test` domain and addresses
+# are private; `supaverse check` allows them only in a system's host and
+# address fields.
+
+version: 1
+name: vet-clinic
+title: A small veterinary clinic's servers and the journeys its staff use
+seed: 20261130
+horizon:
+  start: 2026-11-02T00:00:00Z   # a Monday
+  hours: 168
+metric: request_count
+observer: clinic
+depth: 1
+fidelity:
+  default: 0
+
+parties:
+  - id: clinic
+    kind: clinic
+    name: Fernmarsh Veterinary Clinic
+    # `rule` is the system's own reporter: the fraction of its requests
+    # failing at or above which it says down (and degraded, where declared;
+    # none of these servers declares one). `expect_every` is the reporting
+    # interval in seconds.
+    systems:
+      - { id: dns,      name: Internal DNS and DHCP,         category: infrastructure, owner: it,
+          config_id: FMV-SRV-01, host: dnsmasq.lab.test,      address: 172.28.0.11,
+          rule: { down_at: 0.5, degraded_at: null }, expect_every: 300 }
+      - { id: dc,       name: Windows domain controller,     category: infrastructure, owner: it,
+          config_id: FMV-SRV-02, host: dc.lab.surfactor.test, address: 172.28.0.10,
+          rule: { down_at: 0.5, degraded_at: null }, expect_every: 300 }
+      - { id: radius,   name: Wi-Fi RADIUS server,           category: infrastructure, owner: it,
+          config_id: FMV-SRV-03, host: radius.lab.test,       address: 172.28.0.12,
+          rule: { down_at: 0.5, degraded_at: null }, expect_every: 300 }
+      - { id: mail-out, name: Outgoing mail (submission),    category: application,    owner: it,
+          config_id: FMV-SRV-04, host: mail.lab.test,         address: 172.28.0.13,
+          rule: { down_at: 0.5, degraded_at: null }, expect_every: 300 }
+      - { id: mail-in,  name: Incoming mail (IMAP),          category: application,    owner: it,
+          config_id: FMV-SRV-05, host: imap.lab.test,         address: 172.28.0.14,
+          rule: { down_at: 0.5, degraded_at: null }, expect_every: 300 }
+      - { id: booking,  name: Intranet booking page,         category: application,    owner: it,
+          config_id: FMV-SRV-06, host: nginx.lab.test,        address: 172.28.0.15,
+          rule: { down_at: 0.5, degraded_at: null }, expect_every: 300 }
+    dependencies:
+      - { from: radius,   on: dns, kind: shared_infrastructure,
+          notes: "Clients get their address from DHCP before they can authenticate" }
+      - { from: mail-out, on: dns, kind: shared_infrastructure }
+      - { from: mail-in,  on: dns, kind: shared_infrastructure }
+      - { from: booking,  on: dns, kind: shared_infrastructure, loss: 0.9,
+          notes: "A browser that already has the page open keeps a few requests going on cached names" }
+      - { from: dc,       on: dns, kind: shared_infrastructure,
+          notes: "The domain's names are forwarded to the controller by the DNS box" }
+    products:
+      - { id: wifi-login,   name: Wi-Fi login,  entry: radius }
+      - { id: email-out,    name: Email out,    entry: mail-out }
+      - { id: email-in,     name: Email in,     entry: mail-in }
+      - { id: booking,      name: Booking page, entry: booking }
+      - { id: domain-login, name: Domain login, entry: dc }
+
+# Windows may not overlap. Together they stop DNS once (every journey),
+# stop every other server once (its own journey only), degrade the booking
+# page below its down_at (nothing impaired, the node stays up) and degrade
+# incoming mail above it (down, and email-in impaired).
+incidents:
+  - id: inc-0001
+    title: Wi-Fi RADIUS server stopped
+    fault: { kind: stop, target: radius }
+    window: { start: 2026-11-03T08:30:00Z, end: 2026-11-03T09:25:00Z }
+  - id: inc-0002
+    title: Booking page slow, a fifth of requests failing
+    fault: { kind: degrade, target: booking, severity: 0.2 }
+    window: { start: 2026-11-03T13:00:00Z, end: 2026-11-03T14:00:00Z }
+  - id: inc-0003
+    title: DNS and DHCP stopped
+    fault: { kind: stop, target: dns }
+    window: { start: 2026-11-04T09:10:00Z, end: 2026-11-04T10:05:00Z }
+  - id: inc-0004
+    title: Outgoing mail stopped
+    fault: { kind: stop, target: mail-out }
+    window: { start: 2026-11-04T14:00:00Z, end: 2026-11-04T14:40:00Z }
+  - id: inc-0005
+    title: Incoming mail stopped
+    fault: { kind: stop, target: mail-in }
+    window: { start: 2026-11-05T11:15:00Z, end: 2026-11-05T11:45:00Z }
+  - id: inc-0006
+    title: Domain controller stopped
+    fault: { kind: stop, target: dc }
+    window: { start: 2026-11-05T16:00:00Z, end: 2026-11-05T16:35:00Z }
+  - id: inc-0007
+    title: Booking page stopped
+    fault: { kind: stop, target: booking }
+    window: { start: 2026-11-06T10:00:00Z, end: 2026-11-06T10:50:00Z }
+  - id: inc-0008
+    title: Incoming mail failing most logins
+    fault: { kind: degrade, target: mail-in, severity: 0.8 }
+    window: { start: 2026-11-06T15:00:00Z, end: 2026-11-06T15:30:00Z }

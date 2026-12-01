@@ -2,6 +2,7 @@
 //
 //	supaverse check <world.yaml>
 //	supaverse bundle <world.yaml> --out <dir> [--seed N] [--force]
+//	supaverse estate <world.yaml> --out <file> [--seed N]
 //	supaverse version
 package main
 
@@ -27,6 +28,8 @@ func main() {
 		err = check(os.Args[2:])
 	case "bundle":
 		err = bundle(os.Args[2:])
+	case "estate":
+		err = estate(os.Args[2:])
 	case "version":
 		fmt.Println(version.Version)
 	case "-h", "--help", "help":
@@ -47,6 +50,7 @@ func usage() {
   supaverse check  <world.yaml>                            validate a world spec
   supaverse bundle <world.yaml> --out <dir> [--seed N] [--force]
                                                            generate (level 0) and write a bundle
+  supaverse estate <world.yaml> --out <file> [--seed N]    write the observer's estate.json (docs/estate.md)
   supaverse version
 `)
 }
@@ -105,5 +109,43 @@ func bundle(args []string) error {
 		return err
 	}
 	fmt.Printf("wrote %s: seed %d, %d units, %d incidents, %d truth records\n", *out, s, len(run.Units), len(run.Truth), len(run.Records))
+	return nil
+}
+
+func estate(args []string) error {
+	fs := flag.NewFlagSet("estate", flag.ContinueOnError)
+	out := fs.String("out", "", "estate.json to write (required)")
+	seed := fs.Uint64("seed", 0, "world seed; defaults to the spec's (0 is a valid seed when given)")
+	var path string
+	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
+		path, args = args[0], args[1:]
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if path == "" && fs.NArg() == 1 {
+		path = fs.Arg(0)
+	}
+	if path == "" || *out == "" {
+		return fmt.Errorf("estate needs a world file and --out")
+	}
+	w, err := spec.Load(path)
+	if err != nil {
+		return err
+	}
+	s := w.Seed
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "seed" {
+			s = *seed
+		}
+	})
+	run, err := gen.Generate(w, s)
+	if err != nil {
+		return err
+	}
+	if err := export.WriteEstate(run, *out); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s: seed %d, %d incidents\n", *out, s, len(run.Truth))
 	return nil
 }

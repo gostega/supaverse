@@ -148,7 +148,50 @@ type System struct {
 	Name     string `yaml:"name" json:"name,omitempty"`
 	Category string `yaml:"category" json:"category"` // blast-radius services.category
 	Owner    string `yaml:"owner" json:"owner,omitempty"`
+	// The fields below are optional and only the estate export reads them
+	// (docs/estate.md). ConfigID is the organisation's own asset tag for the
+	// system. Host and Address are where the system answers, in the
+	// organisation's private network: Host must be a name under the reserved
+	// `.test` domain and Address a private or documentation IP address, so
+	// they are allowlisted by field and checked here (the nothing-real lint
+	// rejects them anywhere else).
+	ConfigID string `yaml:"config_id,omitempty" json:"config_id,omitempty"`
+	Host     string `yaml:"host,omitempty" json:"host,omitempty"`
+	Address  string `yaml:"address,omitempty" json:"address,omitempty"`
+	// Rule is how the system's own reporter turns the fraction of its
+	// requests failing into a state. ExpectEvery is how often, in seconds,
+	// a reporter is expected to say so.
+	Rule        *Rule `yaml:"rule,omitempty" json:"rule,omitempty"`
+	ExpectEvery int   `yaml:"expect_every,omitempty" json:"expect_every,omitempty"`
 }
+
+// Rule is a system's reporting threshold. A reporter says `down` when the
+// fraction of the system's own requests failing is at or above DownAt, and
+// `degraded` when it is at or above DegradedAt (nil: never degraded).
+// Below every threshold it says `up`.
+type Rule struct {
+	DownAt     float64  `yaml:"down_at" json:"down_at"`
+	DegradedAt *float64 `yaml:"degraded_at" json:"degraded_at"`
+}
+
+// State is what a reporter following the rule says about a system whose own
+// requests fail at fraction f.
+func (r Rule) State(f float64) string {
+	switch {
+	case f >= r.DownAt:
+		return StateDown
+	case r.DegradedAt != nil && f >= *r.DegradedAt:
+		return StateDegraded
+	}
+	return StateUp
+}
+
+// Reported states (docs/estate.md).
+const (
+	StateUp       = "up"
+	StateDegraded = "degraded"
+	StateDown     = "down"
+)
 
 // Dependency is a directed edge: From needs On. Both are system references.
 // Loss is the world's TRUTH about the edge: the fraction of From's requests

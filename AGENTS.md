@@ -26,7 +26,9 @@ not exist; ADR 0006 records how it should be built.
    TPC-H, FoundationDB and others already learned, with their issue numbers,
    and what this repo did about each.
 4. `docs/bundle.md` — the fixture contract with consumers. blast-radius reads
-   bundles and nothing else from here.
+   bundles and nothing else from here. `docs/estate.md` is the second
+   contract: `estate.json`, nodes, paths and reported states for monitoring
+   tools (ADR 0009).
 5. Siblings: [blast-radius](https://github.com/gostega/blast-radius)
    (`docs/DESIGN.md`, `schema/`, pinned in `export/schema/blastradius/PIN`) is
    what bundles must satisfy; [netlab](https://github.com/gostega/netlab) is
@@ -60,21 +62,23 @@ not exist; ADR 0006 records how it should be built.
   timestamp.
 - **Nothing real.** No real endpoints, BINs, card numbers, names of real
   organisations in any spec or bundle. `supaverse check` lints hosts, URLs,
-  IPs and card-shaped digit runs; real names are a review rule.
+  IPs and card-shaped digit runs; real names are a review rule. The one
+  allowlist is by field: a system's `host` (under `.test`) and `address`
+  (private or documentation space), checked by the validator (ADR 0009).
 - **Add a fidelity level only when a backtest shows the one below is missing
   something.**
 
 ## Layout
 
 ```
-spec/        types, strict loader, validator; spec/worlds/{toy-gateway,tenancy-saas}.yaml
+spec/        types, strict loader, validator; spec/worlds/{toy-gateway,tenancy-saas,vet-clinic}.yaml
 gen/         level 0: streams (rng.go), fault propagation (propagate.go), generation and truth (gen.go)
 truth/       the record and summary formats
-export/      registers in blast-radius's shape, degradations, schema validation, artifacts, bundle writer
-cmd/supaverse/   check | bundle
-bundles/     one committed fixture bundle per example world; tests regenerate and compare bytes
+export/      registers in blast-radius's shape, degradations, schema validation, artifacts, bundle writer, estate.json (estate.go)
+cmd/supaverse/   check | bundle | estate
+bundles/     one committed fixture per example world (a bundle, or estate.json for an estate-only world); tests regenerate and compare bytes
 scripts/     backtest.sh: blast-radius's harness over a bundle, both sides
-docs/        bundle.md, prior-art.md, adr/
+docs/        bundle.md, estate.md, prior-art.md, adr/
 ```
 
 ## Commands
@@ -82,9 +86,10 @@ docs/        bundle.md, prior-art.md, adr/
 ```bash
 make test                  # go vet, go test ./... (includes the committed-bundle byte check)
 make check                 # supaverse check on every example world
-make bundles               # regenerate bundles/ after a deliberate generation change + version bump
+make bundles               # regenerate bundles/ (bundles and estate.json) after a deliberate generation change + version bump
 make backtest              # blast-radius's harness over every committed bundle, both sides (needs ../blast-radius at the PIN commit)
 go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/w --seed 42
+go run ./cmd/supaverse estate spec/worlds/vet-clinic.yaml --out /tmp/estate.json
 ```
 
 ## Conventions

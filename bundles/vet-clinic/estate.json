@@ -1,0 +1,298 @@
+{
+  "estate_version": 1,
+  "world": "vet-clinic",
+  "seed": 20261130,
+  "supaverse_version": "0.5.0",
+  "horizon": {
+    "start": "2026-11-02T00:00:00Z",
+    "hours": 168
+  },
+  "nodes": [
+    {
+      "id": "dns",
+      "name": "Internal DNS and DHCP",
+      "config_id": "FMV-SRV-01",
+      "host": "dnsmasq.lab.test",
+      "address": "172.28.0.11",
+      "rule": {
+        "down_at": 0.5,
+        "degraded_at": null
+      },
+      "expect_every": 300
+    },
+    {
+      "id": "dc",
+      "name": "Windows domain controller",
+      "config_id": "FMV-SRV-02",
+      "host": "dc.lab.surfactor.test",
+      "address": "172.28.0.10",
+      "rule": {
+        "down_at": 0.5,
+        "degraded_at": null
+      },
+      "expect_every": 300
+    },
+    {
+      "id": "radius",
+      "name": "Wi-Fi RADIUS server",
+      "config_id": "FMV-SRV-03",
+      "host": "radius.lab.test",
+      "address": "172.28.0.12",
+      "rule": {
+        "down_at": 0.5,
+        "degraded_at": null
+      },
+      "expect_every": 300
+    },
+    {
+      "id": "mail-out",
+      "name": "Outgoing mail (submission)",
+      "config_id": "FMV-SRV-04",
+      "host": "mail.lab.test",
+      "address": "172.28.0.13",
+      "rule": {
+        "down_at": 0.5,
+        "degraded_at": null
+      },
+      "expect_every": 300
+    },
+    {
+      "id": "mail-in",
+      "name": "Incoming mail (IMAP)",
+      "config_id": "FMV-SRV-05",
+      "host": "imap.lab.test",
+      "address": "172.28.0.14",
+      "rule": {
+        "down_at": 0.5,
+        "degraded_at": null
+      },
+      "expect_every": 300
+    },
+    {
+      "id": "booking",
+      "name": "Intranet booking page",
+      "config_id": "FMV-SRV-06",
+      "host": "nginx.lab.test",
+      "address": "172.28.0.15",
+      "rule": {
+        "down_at": 0.5,
+        "degraded_at": null
+      },
+      "expect_every": 300
+    }
+  ],
+  "paths": [
+    {
+      "id": "wifi-login",
+      "name": "Wi-Fi login",
+      "spine": [
+        "radius"
+      ],
+      "substrate": [
+        "dns"
+      ]
+    },
+    {
+      "id": "email-out",
+      "name": "Email out",
+      "spine": [
+        "mail-out"
+      ],
+      "substrate": [
+        "dns"
+      ]
+    },
+    {
+      "id": "email-in",
+      "name": "Email in",
+      "spine": [
+        "mail-in"
+      ],
+      "substrate": [
+        "dns"
+      ]
+    },
+    {
+      "id": "booking",
+      "name": "Booking page",
+      "spine": [
+        "booking"
+      ],
+      "substrate": [
+        "dns"
+      ]
+    },
+    {
+      "id": "domain-login",
+      "name": "Domain login",
+      "spine": [
+        "dc"
+      ],
+      "substrate": [
+        "dns"
+      ]
+    }
+  ],
+  "schedule": [
+    {
+      "t": "2026-11-03T08:30:00Z",
+      "node": "radius",
+      "state": "down"
+    },
+    {
+      "t": "2026-11-03T09:25:00Z",
+      "node": "radius",
+      "state": "up"
+    },
+    {
+      "t": "2026-11-04T09:10:00Z",
+      "node": "dns",
+      "state": "down"
+    },
+    {
+      "t": "2026-11-04T10:05:00Z",
+      "node": "dns",
+      "state": "up"
+    },
+    {
+      "t": "2026-11-04T14:00:00Z",
+      "node": "mail-out",
+      "state": "down"
+    },
+    {
+      "t": "2026-11-04T14:40:00Z",
+      "node": "mail-out",
+      "state": "up"
+    },
+    {
+      "t": "2026-11-05T11:15:00Z",
+      "node": "mail-in",
+      "state": "down"
+    },
+    {
+      "t": "2026-11-05T11:45:00Z",
+      "node": "mail-in",
+      "state": "up"
+    },
+    {
+      "t": "2026-11-05T16:00:00Z",
+      "node": "dc",
+      "state": "down"
+    },
+    {
+      "t": "2026-11-05T16:35:00Z",
+      "node": "dc",
+      "state": "up"
+    },
+    {
+      "t": "2026-11-06T10:00:00Z",
+      "node": "booking",
+      "state": "down"
+    },
+    {
+      "t": "2026-11-06T10:50:00Z",
+      "node": "booking",
+      "state": "up"
+    },
+    {
+      "t": "2026-11-06T15:00:00Z",
+      "node": "mail-in",
+      "state": "down"
+    },
+    {
+      "t": "2026-11-06T15:30:00Z",
+      "node": "mail-in",
+      "state": "up"
+    }
+  ],
+  "truth": [
+    {
+      "id": "inc-0001",
+      "window_start": "2026-11-03T08:30:00Z",
+      "window_end": "2026-11-03T09:25:00Z",
+      "failed": [
+        "radius"
+      ],
+      "paths_impaired": [
+        "wifi-login"
+      ]
+    },
+    {
+      "id": "inc-0002",
+      "window_start": "2026-11-03T13:00:00Z",
+      "window_end": "2026-11-03T14:00:00Z",
+      "failed": [],
+      "paths_impaired": []
+    },
+    {
+      "id": "inc-0003",
+      "window_start": "2026-11-04T09:10:00Z",
+      "window_end": "2026-11-04T10:05:00Z",
+      "failed": [
+        "dns"
+      ],
+      "paths_impaired": [
+        "wifi-login",
+        "email-out",
+        "email-in",
+        "booking",
+        "domain-login"
+      ]
+    },
+    {
+      "id": "inc-0004",
+      "window_start": "2026-11-04T14:00:00Z",
+      "window_end": "2026-11-04T14:40:00Z",
+      "failed": [
+        "mail-out"
+      ],
+      "paths_impaired": [
+        "email-out"
+      ]
+    },
+    {
+      "id": "inc-0005",
+      "window_start": "2026-11-05T11:15:00Z",
+      "window_end": "2026-11-05T11:45:00Z",
+      "failed": [
+        "mail-in"
+      ],
+      "paths_impaired": [
+        "email-in"
+      ]
+    },
+    {
+      "id": "inc-0006",
+      "window_start": "2026-11-05T16:00:00Z",
+      "window_end": "2026-11-05T16:35:00Z",
+      "failed": [
+        "dc"
+      ],
+      "paths_impaired": [
+        "domain-login"
+      ]
+    },
+    {
+      "id": "inc-0007",
+      "window_start": "2026-11-06T10:00:00Z",
+      "window_end": "2026-11-06T10:50:00Z",
+      "failed": [
+        "booking"
+      ],
+      "paths_impaired": [
+        "booking"
+      ]
+    },
+    {
+      "id": "inc-0008",
+      "window_start": "2026-11-06T15:00:00Z",
+      "window_end": "2026-11-06T15:30:00Z",
+      "failed": [
+        "mail-in"
+      ],
+      "paths_impaired": [
+        "email-in"
+      ]
+    }
+  ]
+}

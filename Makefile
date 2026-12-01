@@ -16,10 +16,12 @@ vet:
 check:
 	@for w in spec/worlds/*.yaml; do go run ./cmd/supaverse check $$w || exit 1; done
 
-## bundles: regenerate the committed fixture bundles (after a deliberate change and a version bump)
+## bundles: regenerate the committed fixtures (after a deliberate change and a version bump): a bundle for a world with customers, estate.json for one without
 bundles:
-	@for w in spec/worlds/*.yaml; do n=$$(basename $$w .yaml); go run ./cmd/supaverse bundle $$w --out bundles/$$n --force || exit 1; done
+	@for w in spec/worlds/*.yaml; do n=$$(basename $$w .yaml); \
+	  if grep -q '^populations:' $$w; then go run ./cmd/supaverse bundle $$w --out bundles/$$n --force || exit 1; \
+	  else mkdir -p bundles/$$n && go run ./cmd/supaverse estate $$w --out bundles/$$n/estate.json || exit 1; fi; done
 
 ## backtest: blast-radius's harness over every committed bundle, answer key and observed (needs ../blast-radius at the pinned commit, or $$BLAST_RADIUS)
 backtest:
-	@for w in spec/worlds/*.yaml; do scripts/backtest.sh bundles/$$(basename $$w .yaml) || exit 1; done
+	@for r in bundles/*/registers; do scripts/backtest.sh $$(dirname $$r) || exit 1; done
