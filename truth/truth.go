@@ -15,6 +15,7 @@ const (
 	OutcomeOK        = "ok"
 	OutcomeFailed    = "failed"    // every attempt failed and the party gave up
 	OutcomeRecovered = "recovered" // failed here, completed through the party's fallback
+	OutcomeDropped   = "dropped"   // level 1+: never sent, because the emulator's pool was saturated (ADR 0006)
 )
 
 // Record is one JSONL line. At level 0 a record aggregates the intents of
@@ -22,17 +23,21 @@ const (
 // each record is one intent (Count 1, Actor set). Value is in the metric's
 // units: minor currency units for value metrics, requests for counts.
 type Record struct {
-	T        time.Time `json:"t"`
-	Party    string    `json:"party"`
-	Actor    string    `json:"actor,omitempty"`
-	Kind     string    `json:"kind"` // the product
-	Metric   string    `json:"metric"`
-	Count    int       `json:"count"`
-	Value    float64   `json:"value"`
-	Outcome  string    `json:"outcome"`
-	Attempts int       `json:"attempts"` // total attempts made for these intents, retries included
-	GaveUp   bool      `json:"gave_up,omitempty"`
-	Incident string    `json:"incident,omitempty"`
+	T time.Time `json:"t"` // level 0: the hour bucket; level 1+: when the intent was planned
+	// Sent is when a level-1+ intent's first attempt actually left. It
+	// differs from T by the emulator's lateness; absent at level 0 and for a
+	// dropped intent.
+	Sent     *time.Time `json:"sent,omitempty"`
+	Party    string     `json:"party"`
+	Actor    string     `json:"actor,omitempty"`
+	Kind     string     `json:"kind"` // the product
+	Metric   string     `json:"metric"`
+	Count    int        `json:"count"`
+	Value    float64    `json:"value"`
+	Outcome  string     `json:"outcome"`
+	Attempts int        `json:"attempts"` // total attempts made for these intents, retries included
+	GaveUp   bool       `json:"gave_up,omitempty"`
+	Incident string     `json:"incident,omitempty"`
 }
 
 // Write writes records as JSONL in the order given.

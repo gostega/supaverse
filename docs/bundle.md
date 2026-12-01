@@ -126,16 +126,23 @@ and a bundle is immutable.
  "outcome":"failed","attempts":192,"gave_up":true,"incident":"inc-0003"}
 ```
 
-- `t` is the hour bucket (level 0) or the intent time (level 1+).
+- `t` is the hour bucket (level 0) or the time the intent was planned
+  (level 1+). From level 1 a record also carries `sent`, when its first
+  attempt actually left. The two differ by the emulator's lateness, which
+  is how a late run shows in the log (ADR 0006). `sent` is absent at level 0
+  and for a dropped intent.
 - `kind` is the product; `metric` names the unit of `value`.
 - `count` is how many intents the record covers. At **level 0** one record
   aggregates one party's intents for one product in one hour, per outcome,
   and there is no `actor`. From **level 1** every record is one intent with
   `count` 1 and an `actor`.
 - `outcome` is `ok`, `failed` (every attempt failed and the party gave up;
-  `gave_up` true) or `recovered` (failed here, completed through the party's
-  fallback). `attempts` counts every attempt made for those intents, retries
-  included. `incident` names the incident whose window the record falls in.
+  `gave_up` true), `recovered` (failed here, completed through the party's
+  fallback) or, from level 1, `dropped` (never sent, because the emulator's
+  pool was saturated). `attempts` counts every attempt made for those
+  intents, retries included. `incident` names the incident whose window `t`
+  falls in, so the planned time attributes a record at every level, never
+  the send time.
 
 ## Truth summary
 
