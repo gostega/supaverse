@@ -42,3 +42,14 @@ docs/prior-art.md.
 - The projection test (aggregate level-1 traffic equals level-0 volume) is
   only meaningful in open-loop mode with late intents logged.
 - `spec.Persona` gains the late-intent policy when level 1 lands, not before.
+
+## Spike evidence (2026-11-28)
+`spike/level1/` built the loop at its smallest: one clock, a heap of
+intents, a bounded pool and open loop, against a stub. With the pool
+keeping up, emulated retries reproduce level 0's `p^(r+1)` within binomial
+scatter. With the pool saturated, `send late` recorded zero loss for a
+total outage, because every in-window intent was sent after the window
+closed. The late-intent policy alone is therefore not enough: worst
+lateness, and the dropped share under `drop`, must gate whether a run may
+become a fixture. Its README has the numbers and the remaining decisions.
+

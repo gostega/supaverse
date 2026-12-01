@@ -23,7 +23,8 @@ jobs:
     # checked out at the commit whose schemas are vendored in
     # export/schema/blastradius/PIN; bump both together. blast-radius is a
     # private repository, so this job needs a CONSUMER_TOKEN secret (a
-    # fine-grained token with contents:read on gostega/blast-radius). Without
+    # fine-grained token with contents:read on TwinVigil/blast-radius; an estate-only world has no
+    # registers and is skipped). Without
     # it the job skips with a notice rather than failing the suite.
     runs-on: ubuntu-latest
     env:
@@ -36,7 +37,7 @@ jobs:
       - if: env.CONSUMER_TOKEN != ''
         uses: actions/checkout@v4
         with:
-          repository: gostega/blast-radius
+          repository: TwinVigil/blast-radius
           ref: b418d80a7d33b9aaacb1cd84ff7311e2a551cb78
           path: blast-radius
           token: ${{ env.CONSUMER_TOKEN }}
@@ -47,7 +48,7 @@ jobs:
       - if: env.CONSUMER_TOKEN != ''
         run: pip install -e "./blast-radius[dev]"
       - if: env.CONSUMER_TOKEN != ''
-        run: for w in ${{ github.workspace }}/spec/worlds/*.yaml; do python -m core.derive_cli "${{ github.workspace }}/bundles/$(basename "$w" .yaml)/registers" || exit 1; done
+        run: for r in ${{ github.workspace }}/bundles/*/registers; do python -m core.derive_cli "$r" || exit 1; done
         working-directory: blast-radius
       - if: env.CONSUMER_TOKEN != ''
-        run: for w in spec/worlds/*.yaml; do BLAST_RADIUS=blast-radius scripts/backtest.sh "bundles/$(basename "$w" .yaml)" || exit 1; done
+        run: for r in bundles/*/registers; do BLAST_RADIUS=blast-radius scripts/backtest.sh "$(dirname "$r")" || exit 1; done

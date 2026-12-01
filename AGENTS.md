@@ -78,6 +78,7 @@ export/      registers in blast-radius's shape, degradations, schema validation,
 cmd/supaverse/   check | bundle | estate
 bundles/     one committed fixture per example world (a bundle, or estate.json for an estate-only world); tests regenerate and compare bytes
 scripts/     backtest.sh: blast-radius's harness over a bundle, both sides
+spike/       bounded experiments, each with a README of what it decided (level1: the emulator's first loop)
 docs/        bundle.md, estate.md, prior-art.md, adr/
 ```
 
