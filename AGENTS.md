@@ -99,6 +99,6 @@ go run ./cmd/supaverse estate spec/worlds/vet-clinic.yaml --out /tmp/estate.json
   dependencies are `gopkg.in/yaml.v3` and `santhosh-tekuri/jsonschema/v6`.
 - Scoped commit subjects: `spec: …`, `gen: …`, `export: …`, `truth: …`,
   `docs: …`, `ci: …`.
-- Commit locally; never push unasked. Stage explicit paths.
+- Commits and pushes follow the suite Working Conventions. Stage explicit paths.
 - A decision worth relitigating gets an ADR; a product worth learning from
   gets a paragraph in `docs/prior-art.md` with the issue number.
