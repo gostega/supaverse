@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Supaverse World View</title>
+<meta name="claude:search" content="An interactive incident replay for invented companies: a dark service map of customers, systems and suppliers with a playback scrubber, a loss heat strip, and a switch between what really happened and what the organisation wrote down. Also known as a dependency map, outage replay or blast radius viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>SUPAVERSE</h1>
+    <div class="seg" id="worlds" role="group" aria-label="World"></div>
+    <div class="seg view" id="views" role="group" aria-label="Which version of events">
+      <button data-v="truth" aria-pressed="true">What happened</button>
+      <button data-v="belief" aria-pressed="false">What they wrote down</button>
+    </div>
+    <button class="ghost" id="help" aria-label="How to read this page">?</button>
+  </header>
+
+  <nav class="incs" id="incs" aria-label="Incidents"></nav>
+
+  <section class="stage" aria-label="Map">
+    <div class="caption" id="caption"></div>
+    <div class="map" id="map">
+      <svg id="lines" aria-hidden="true"></svg>
+      <canvas id="fx" aria-hidden="true"></canvas>
+      <div id="cards"></div>
+    </div>
+    <div class="mapfoot">
+      <div class="key" id="key"></div>
+      <div class="seg small" id="lens" role="group" aria-label="Map style">
+        <button data-l="0" aria-pressed="true">Traffic</button>
+        <button data-l="1" aria-pressed="false">Ironbow</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side" id="side" aria-label="Details"></aside>
+
+  <section class="time" aria-label="Whole run, by customer group">
+    <div class="timehead"><h2>Whole run</h2><span id="stripkey"></span><button class="link" id="expand" aria-expanded="false"></button></div>
+    <div class="strip" id="stripbox"><canvas id="strip" role="img" aria-label="Share of traffic lost, per customer group per hour"></canvas><i id="head"></i></div>
+  </section>
+
+  <section class="transport" aria-label="Replay">
+    <button id="prev" class="ico" aria-label="Previous incident" title="Previous incident (P)">⏮</button>
+    <button id="play" class="play" aria-label="Play">▶</button>
+    <button id="next" class="ico" aria-label="Next incident" title="Next incident (N)">⏭</button>
+    <div class="scrub"><i id="band"></i><input id="seek" type="range" step="1" aria-label="Time"></div>
+    <output id="clock"></output>
+    <label class="speed"><span>Speed</span><select id="speed" aria-label="Simulated time per second">
+      <option value="1">1 min/s</option><option value="3">3 min/s</option><option value="10">10 min/s</option><option value="60">1 h/s</option></select></label>
+    <label class="skip" id="skipbox"><input type="checkbox" id="skip" checked> Skip quiet hours</label>
+  </section>
+</div>
+<div class="tip" id="tip" hidden></div>
+<dialog id="about" aria-labelledby="abt"></dialog>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 # supaverse — the same verbs as the sibling repos.
-.PHONY: build test check bundles backtest vet
+.PHONY: build test check bundles backtest vet worldview
 
 ## build: the CLI as ./supaverse
 build:
@@ -25,3 +25,8 @@ bundles:
 ## backtest: blast-radius's harness over every committed bundle, answer key and observed (needs ../blast-radius at the pinned commit, or $$BLAST_RADIUS)
 backtest:
 	@for r in bundles/*/registers; do scripts/backtest.sh $$(dirname $$r) || exit 1; done
+
+## worldview: the World View spike on this machine, data computed from spec/worlds (ADDR=0.0.0.0:8441 to open it from another device)
+ADDR ?= 127.0.0.1:8441
+worldview:
+	go run ./spike/worldview -addr $(ADDR)

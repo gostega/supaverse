@@ -78,7 +78,7 @@ export/      registers in blast-radius's shape, degradations, schema validation,
 cmd/supaverse/   check | bundle | estate
 bundles/     one committed fixture per example world (a bundle, or estate.json for an estate-only world); tests regenerate and compare bytes
 scripts/     backtest.sh: blast-radius's harness over a bundle, both sides
-spike/       bounded experiments, each with a README of what it decided (level1: the emulator's first loop)
+spike/       bounded experiments, each with a README of what it decided (level1: the emulator's first loop; worldview: a page that replays a world's incidents, truth beside records)
 docs/        bundle.md, estate.md, prior-art.md, adr/
 ```
 
@@ -89,6 +89,7 @@ make test                  # go vet, go test ./... (includes the committed-bundl
 make check                 # supaverse check on every example world
 make bundles               # regenerate bundles/ (bundles and estate.json) after a deliberate generation change + version bump
 make backtest              # blast-radius's harness over every committed bundle, both sides (needs ../blast-radius at the PIN commit)
+make worldview             # the World View on http://127.0.0.1:8441, computed from spec/worlds
 go run ./cmd/supaverse bundle spec/worlds/toy-gateway.yaml --out /tmp/w --seed 42
 go run ./cmd/supaverse estate spec/worlds/vet-clinic.yaml --out /tmp/estate.json
 ```

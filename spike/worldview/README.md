@@ -1,0 +1,63 @@
+# Spike: the World View
+
+**Question.** Can someone who has never read a bundle watch a world's
+incidents, see who lost what, and see what the organisation's own records got
+wrong about it?
+
+```bash
+make worldview                          # http://127.0.0.1:8441
+make worldview ADDR=0.0.0.0:8441        # the same, reachable from a phone on your network
+go run ./spike/worldview -out /tmp/wv   # the page and its data as static files
+```
+
+The data is computed from `spec/worlds` when the program starts, so the page
+shows what this checkout generates. Fonts come from Google Fonts; without a
+network the page falls back to system fonts and still works. An estate-only
+world (vet-clinic) has no customers to replay and is left out.
+
+## What this pass changed
+
+The first prototype was a published page with no source in the repository. The
+data is the same. The page was rebuilt around what was hard to use:
+
+| Before | Now |
+|---|---|
+| Labels overlapped at the system that was failing | Each system is a card holding its own name and state; lines route between cards |
+| On a phone the whole map shrank to about 3px text | The map is laid out in real pixels and runs top to bottom on a phone |
+| The incident list vanished while an incident played | Incidents stay across the top, in the order they happened, with the share lost |
+| "What they wrote down" recoloured lines and left the reader to work out the difference | Each incident says when they logged it, what their map implies was lost, and why it differs from the truth |
+| One 48-hour timeline, where a 45-minute incident is a sliver | A scrubber for the chosen incident above a strip for the whole run; playback stops at the end of the incident |
+| Amber meant both "partly failing" and "their version" | Violet is only ever what they wrote down |
+| Mouse only for systems and customers, hover only for numbers | Systems and customer groups are buttons, and what a system, line or customer says on hover is also in the details panel (the strip's hourly numbers are still hover only) |
+
+Kept: the dark palette and typefaces, Ironbow, the retrying particles, the
+heat strip, and the keys (the arrows now move one minute, ten with shift).
+
+## Two numbers to read with care
+
+- **"Map says"** is this page following the organisation's recorded
+  dependencies literally, from the broken system to where customers come in:
+  recorded lines only, each at its recorded factor, an unmeasured one as total
+  loss. It is not blast-radius's estimate, which does more.
+- **Particles** are random samples for the eye. Every number comes from the
+  run's records.
+
+## Patterns borrowed (Mobbin)
+
+- [Sentry](https://mobbin.com/screens/9a993b25-5aad-4f6e-bd3c-13e43457f618)
+  and [Amplitude](https://mobbin.com/screens/fc244937-2653-4372-9734-98418f3d53b5):
+  a replay scrubber with the events marked on it, and skipping quiet stretches.
+- [Hotjar](https://mobbin.com/screens/f25b3dae-fffb-4492-a25e-902481ead9d3):
+  the list of recordings stays in view while one plays.
+- [Railway](https://mobbin.com/screens/d9df9c96-28f1-4732-af07-7eec727bac78)
+  and [Databricks](https://mobbin.com/screens/35674f25-fede-4c71-b1ff-1e450ca90636):
+  graph nodes as cards that carry their own state, with details beside.
+- [Tines](https://mobbin.com/screens/e121c1fe-44f7-43a4-b339-c65af59ac469):
+  choosing one thing fades whatever it does not touch.
+- [Tide Guide](https://mobbin.com/screens/6f22dd30-08b6-424a-9f60-f038cceafcba):
+  on a phone, the time control sits under the map at thumb height.
+
+## Not settled
+
+- Whether this stays a spike or becomes `supaverse view`.
+- Replaying vet-clinic, which needs the page to read `estate.json`.
