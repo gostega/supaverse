@@ -11,8 +11,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: go vet ./...
@@ -33,16 +33,16 @@ jobs:
       - if: env.CONSUMER_TOKEN == ''
         run: echo "::notice::CONSUMER_TOKEN is not set; skipping the blast-radius consumer check"
       - if: env.CONSUMER_TOKEN != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - if: env.CONSUMER_TOKEN != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: TwinVigil/blast-radius
           ref: fd2009adc88431f77777ae0e729d10ba57e91210
           path: blast-radius
           token: ${{ env.CONSUMER_TOKEN }}
       - if: env.CONSUMER_TOKEN != ''
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - if: env.CONSUMER_TOKEN != ''
