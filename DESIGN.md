@@ -14,7 +14,7 @@ relationships between them, and their behaviour over time — and then either
 *computes* what that population does (fast, no infrastructure) or *emulates*
 it, sending real requests at real or emulated systems.
 
-The first consumer is [blast-radius](https://github.com/gostega/blast-radius),
+The first consumer is [blast-radius](https://github.com/TwinVigil/blast-radius),
 which needs worlds with known ground truth to test its exposure model against.
 But the world is the product; blast-radius is one reader of it.
 

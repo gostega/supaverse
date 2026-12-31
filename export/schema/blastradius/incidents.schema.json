@@ -23,7 +23,7 @@
       "mechanism": {
         "type": "string",
         "enum": ["single_hop", "partial", "shared_infrastructure", "total", "boundary", "other"],
-        "description": "Which failure mechanism this incident exercises. The tolerance can require coverage of specific mechanisms."
+        "description": "What this incident tests, which the tolerance can require coverage of (README, \"Which mechanism an incident is\"). single_hop: the control case, a stop over full-loss edges short enough to check by hand. partial: loss passes through an edge with impact_factor below 1, or the incident's severity is below 1; a service fully down behind a soft edge is partial. shared_infrastructure: a shared resource exhausted or starved, failing callers that never call the culprit. total: a full stop over full-loss edges, too long or wide to be the control. boundary: the failure is at or beyond an organisational boundary; keep it as reference. other: none of these; say what in notes. When two fit, prefer the one naming the harder part, and record why in notes."
       },
       "actual": {
         "type": "object",

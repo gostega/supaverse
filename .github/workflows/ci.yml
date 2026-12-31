@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: TwinVigil/blast-radius
-          ref: b418d80a7d33b9aaacb1cd84ff7311e2a551cb78
+          ref: fd2009adc88431f77777ae0e729d10ba57e91210
           path: blast-radius
           token: ${{ env.CONSUMER_TOKEN }}
       - if: env.CONSUMER_TOKEN != ''
