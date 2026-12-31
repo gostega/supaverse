@@ -29,7 +29,7 @@ not exist; ADR 0006 records how it should be built.
    bundles and nothing else from here. `docs/estate.md` is the second
    contract: `estate.json`, nodes, paths and reported states for monitoring
    tools (ADR 0009).
-5. Siblings: [blast-radius](https://github.com/gostega/blast-radius)
+5. Siblings: [blast-radius](https://github.com/TwinVigil/blast-radius)
    (`docs/DESIGN.md`, `schema/`, pinned in `export/schema/blastradius/PIN`) is
    what bundles must satisfy; [netlab](https://github.com/gostega/netlab) is
    the pattern for faults (stop, cut, set) and may host the infrastructure

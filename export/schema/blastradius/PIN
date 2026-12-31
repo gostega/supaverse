@@ -1,4 +1,4 @@
-Vendored from https://github.com/gostega/blast-radius schema/ at commit
+Vendored from https://github.com/TwinVigil/blast-radius schema/ at commit
 b418d80a7d33b9aaacb1cd84ff7311e2a551cb78 (branch claude/trusting-pascal-1hy30q,
 2026-11-27). The exporter validates registers/ and observed/ against these
 before a bundle is written (docs/bundle.md), and incidents.json and
