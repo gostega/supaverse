@@ -10,7 +10,7 @@ turns into a bundle, so the projection test and the generator-vs-emulator
 comparison are a `DeepEqual`, not a format conversion.
 
 ## Why
-DESIGN.md's open question was Go for both or Python for the generator beside
+docs/design.md's open question was Go for both or Python for the generator beside
 blast-radius's engine. blast-radius reads bundles and nothing else, so the
 generator's language is invisible to it. Shared types make the comparison in
 CI cheap, and one module cannot drift from itself.

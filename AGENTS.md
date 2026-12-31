@@ -14,12 +14,12 @@ product.
 
 Kickoff done (2026-10-08). The level-0 generator, the bundle exporter and the
 toy world exist and are tested; a bundle has been read and scored by
-blast-radius (`DESIGN.md` → *First findings*). The emulator (levels 1+) does
+blast-radius (`docs/design.md` → *First findings*). The emulator (levels 1+) does
 not exist; ADR 0006 records how it should be built.
 
 ## Read in this order
 
-1. `DESIGN.md` — the idea, the decisions, the fidelity levels, the MVP and
+1. `docs/design.md` — the idea, the decisions, the fidelity levels, the MVP and
    where it stands, the first findings, what is still open.
 2. `docs/adr/` — the decisions a fresh agent would otherwise relitigate.
 3. `docs/prior-art.md` — what k6, Locust, Gatling, wrk2, Toxiproxy, Synthea,
@@ -79,7 +79,7 @@ cmd/supaverse/   check | bundle | estate
 bundles/     one committed fixture per example world (a bundle, or estate.json for an estate-only world); tests regenerate and compare bytes
 scripts/     backtest.sh: blast-radius's harness over a bundle, both sides
 spike/       bounded experiments, each with a README of what it decided (level1: the emulator's first loop)
-docs/        bundle.md, estate.md, prior-art.md, adr/
+docs/        design.md, bundle.md, estate.md, prior-art.md, adr/
 ```
 
 ## Commands

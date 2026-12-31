@@ -14,7 +14,7 @@ import (
 	"github.com/gostega/supaverse/truth"
 )
 
-// TimeMode is what this engine writes into every bundle (DESIGN.md:
+// TimeMode is what this engine writes into every bundle (docs/design.md:
 // compression lies, so record the mode).
 const TimeMode = "computed"
 

@@ -1,4 +1,4 @@
-# The toy gateway: the MVP world (DESIGN.md). One payment gateway of six
+# The toy gateway: the MVP world (docs/design.md). One payment gateway of six
 # services, a card scheme beyond its boundary, fifty generated merchants, and
 # four incidents chosen to exercise the three mechanisms blast-radius's own
 # tests name (a partial outage through a soft edge, a resource-exhaustion
@@ -150,7 +150,7 @@ incidents:
 # The bar blast-radius's harness scores itself against, declared here before
 # any run. Within 3x on totals, the right three worst-hit merchants, every
 # merchant that lost anything predicted exposed, and all five mechanisms
-# exercised. The first run does not pass it (DESIGN.md, First findings); the
+# exercised. The first run does not pass it (docs/design.md, First findings); the
 # point is that the number is declared, not that it is met. `supaverse
 # bundle` refuses a tolerance the world cannot meet by construction.
 backtest:
