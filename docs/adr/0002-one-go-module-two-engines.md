@@ -16,7 +16,7 @@ generator's language is invisible to it. Shared types make the comparison in
 CI cheap, and one module cannot drift from itself.
 
 ## Consequences
-- `go.mod` floor is the toolchain available where it is built (1.24 today).
+- `go.mod` floor is the suite's shared Go floor (1.25 since 2027-01-01).
 - Dependencies: `gopkg.in/yaml.v3` and `santhosh-tekuri/jsonschema/v6` only.
 - `gen.Generate` refuses a world whose fidelity map asks for a level that does
   not exist, by name, rather than silently running it at 0.
