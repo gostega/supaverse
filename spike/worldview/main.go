@@ -1,6 +1,8 @@
-// Command worldview serves the World View: a replay of a world's incidents
-// over a map of its customers, systems and suppliers, with the world's truth
-// beside what the organisation wrote down. The data is computed from the world
+// Command worldview serves the World View, two pages over the example worlds.
+// The map (index.html) shows every organisation in every world as a building
+// in a town, and how they trade. The incident replay (incidents.html) plays a
+// world's incidents over its customers, systems and suppliers, with the
+// world's truth beside what the organisation wrote down. The data is computed from the world
 // specs at start-up, so the page always shows what this checkout generates.
 //
 // A spike: see README.md.
@@ -27,7 +29,7 @@ func main() {
 	out := flag.String("out", "", "write the page and its data to this directory and exit, instead of serving")
 	flag.Parse()
 
-	data, err := dumpAll(*specs)
+	data, err := build(*specs)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -44,6 +46,16 @@ func main() {
 	}
 	fmt.Printf("World View on http://%s\n", *addr)
 	log.Fatal(http.ListenAndServe(*addr, handler(web, data)))
+}
+
+// build computes every data file the two pages read.
+func build(specs string) (map[string][]byte, error) {
+	data, err := dumpAll(specs)
+	if err != nil {
+		return nil, err
+	}
+	data["city.json"], err = dumpCity(specs)
+	return data, err
 }
 
 func handler(web fs.FS, data map[string][]byte) http.Handler {

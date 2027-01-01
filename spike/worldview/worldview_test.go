@@ -10,7 +10,7 @@ import (
 // Every example world with customers is dumped, listed and served; an
 // estate-only world is left out rather than failing the page.
 func TestEveryWorldWithCustomersIsServed(t *testing.T) {
-	data, err := dumpAll("../../spec/worlds")
+	data, err := build("../../spec/worlds")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,8 +18,8 @@ func TestEveryWorldWithCustomersIsServed(t *testing.T) {
 	if err := json.Unmarshal(data["index.json"], &index); err != nil {
 		t.Fatal(err)
 	}
-	if len(index) == 0 || len(index) != len(data)-1 {
-		t.Fatalf("index lists %d worlds, %d data files", len(index), len(data)-1)
+	if len(index) == 0 || len(index) != len(data)-2 {
+		t.Fatalf("index lists %d worlds, %d data files", len(index), len(data)-2)
 	}
 	web, err := fs.Sub(webFS, "web")
 	if err != nil {
@@ -51,7 +51,7 @@ func TestEveryWorldWithCustomersIsServed(t *testing.T) {
 			}
 		}
 	}
-	for path, want := range map[string]int{"/": 200, "/app.js": 200, "/style.css": 200, "/data/vet-clinic.json": 404} {
+	for path, want := range map[string]int{"/": 200, "/data/city.json": 200, "/city.js": 200, "/city.css": 200, "/incidents.html": 200, "/incidents.js": 200, "/incidents.css": 200, "/data/vet-clinic.json": 404} {
 		if got := get(path).Code; got != want {
 			t.Errorf("GET %s: %d, want %d", path, got, want)
 		}
