@@ -25,11 +25,11 @@
       "default": 0.05,
       "description": "Tie band at rank N. A unit within this fraction of the N-th predicted exposure counts as among the worst-hit, so a rounded PIR figure and a one-percent difference in prediction cannot decide a pass."
     },
-    "min_incidents": { "type": "integer", "minimum": 1, "default": 1 },
+    "min_incidents": { "type": "integer", "minimum": 1, "default": 1, "description": "Validation incidents the backtest needs. Incidents marked used_for_calibration or reference are scored but do not count." },
     "required_mechanisms": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Every listed mechanism must be exercised by at least one incident. DESIGN.md recommends single_hop, partial and shared_infrastructure."
+      "description": "Every listed mechanism must be exercised by at least one validation incident; one marked used_for_calibration or reference does not count, so calibrating on the only incident of a required mechanism leaves the gate unsatisfiable. DESIGN.md recommends single_hop, partial and shared_infrastructure."
     },
     "declared_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
     "declared_by": { "type": "string" },
