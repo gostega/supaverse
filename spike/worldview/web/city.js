@@ -384,7 +384,9 @@
     if (S.play) {
       var was = S.t, on = D.incidents.filter(live); S.slowed = false;
       var rate = on.reduce(function (v, i) { var m = (i.end - i.start) / HOLD; if (S.slow && m < v) { S.slowed = true; return m; } return v; }, S.speed);
-      S.t = mod(S.t + dt * rate, D.hours);
+      var to = S.t + dt * rate; // stop at the start of the next incident, or a short one could pass between two frames
+      D.incidents.forEach(function (i) { if (i.start > S.t && i.start < to) to = i.start; });
+      S.t = mod(to, D.hours);
       on.forEach(function (i) { if (!live(i) && S.t >= was) over[i.world + i.id] = S.clock + 8; });
     }
     if (S.play || !still) S.clock += dt;
@@ -502,7 +504,7 @@
     panel(); document.querySelectorAll("#list [data-go]").forEach(function (b) { if (b.dataset.go === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
     if (sel && (move || small.matches)) look(sel.wx - sel.wy + (sel.w - sel.d) / 2, (sel.wx + sel.wy + sel.w) / 2 - sel.top / 2, Math.max(cam.k, move ? (small.matches ? 13 : 16) : cam.k));
   }
-  function outage(t, at) { S.t = t + .02; choose(at, true); }
+  function outage(t, at) { S.t = t + .02; over = {}; choose(at, true); }
   function playing(p) { S.play = p; text($("play"), p ? "Pause" : "Play"); $("play").setAttribute("aria-label", p ? "Pause" : "Play"); }
 
   /* ---------- input ---------- */
@@ -521,7 +523,7 @@
     cv.addEventListener("wheel", function (e) { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * .0022), e.clientX, e.clientY); }, { passive: false });
     $("zin").onclick = function () { zoom(1.5); }; $("zout").onclick = function () { zoom(1 / 1.5); }; $("zfit").onclick = function () { choose(null); world(); };
     $("play").onclick = function () { playing(!S.play); };
-    $("seek").oninput = function () { S.t = +this.value; chrome(); };
+    $("seek").oninput = function () { S.t = +this.value; over = {}; chrome(); };
     $("speed").onchange = function () { S.speed = +this.value; };
     $("layers").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; var l = b.dataset.l; S[l] = !S[l]; b.setAttribute("aria-pressed", S[l]); };
     $("q").oninput = function () { query = this.value.trim().toLowerCase(); directory(); };
@@ -560,6 +562,8 @@
       var a = e.target.closest("a[data-replay]"); if (!a || !wide.matches || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault(); open(false); openReplay(a.getAttribute("href"));
     });
+    // the reader may have moved to another incident since it opened
+    ["pointerdown", "focus", "click"].forEach(function (n) { $("rfull").addEventListener(n, function () { this.href = $("rframe").contentWindow.location.href; }); });
     $("rclose").onclick = closeReplay; wide.addEventListener("change", function () { if (!wide.matches) closeReplay(); });
   }
 

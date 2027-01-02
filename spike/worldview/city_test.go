@@ -315,6 +315,22 @@ func TestCitiesStandOnTheGlobe(t *testing.T) {
 	}
 }
 
+// Zones a day apart share a meridian but not a spot.
+func TestZonesADayApartDoNotCollide(t *testing.T) {
+	for _, off := range [][2]int{{-12, 12}, {-11, 13}, {-10, 14}} {
+		w, err := spec.Load("../../spec/worlds/tenancy-saas.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range w.Parties {
+			w.Parties[i].UTCOffsetHours = off[i%2]
+		}
+		if _, err := drawCity([]*spec.World{w}); err != nil {
+			t.Errorf("%d and %d: %v", off[0], off[1], err)
+		}
+	}
+}
+
 // Every trade has names, and none is left with its blanks showing.
 func TestCompanyNamesAreFilledIn(t *testing.T) {
 	for persona, list := range trades {

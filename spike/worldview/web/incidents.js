@@ -225,9 +225,9 @@
     S.playing = on; $("play").textContent = on ? "❚❚" : "▶"; $("play").setAttribute("aria-label", on ? "Pause" : "Play"); if (!on) save();
   }
   // Minutes a second inside an incident: the reader's choice, or the fastest that still leaves 40 seconds to watch it.
-  function pace(i) { i = i || W.incs[S.inc]; return S.rate.inc || [3, 2, 1].filter(function (m) { return (i.e - i.s) / m >= 40; })[0] || .5; }
+  function pace(i) { i = i || W.incs[S.inc]; return S.rate.inc || [3, 2, 1].filter(function (m) { return (i.e - i.s) / m >= 40; })[0] || Math.min(.5, (i.e - i.s) / 40); }
   function setRange() {
-    var r = range(), s = $("seek"); s.min = r[0]; s.max = r[1]; $("speed").value = S.inc < 0 ? S.rate.run : pace(); $("skipbox").hidden = S.inc >= 0;
+    var r = range(), s = $("seek"); s.min = r[0]; s.max = r[1]; $("speed").value = S.inc < 0 ? S.rate.run : pace(); if ($("speed").selectedIndex < 0) $("speed").value = "auto"; $("skipbox").hidden = S.inc >= 0;
     var i = W.incs[S.inc], b = $("band"); b.hidden = !i; if (i) { b.style.left = (i.s - r[0]) / (r[1] - r[0]) * 100 + "%"; b.style.width = (i.e - i.s) / (r[1] - r[0]) * 100 + "%"; }
   }
   // Scrubbing the whole-run strip follows the playhead: into an incident, or out to the whole run.
@@ -572,7 +572,7 @@
   $("incs").onclick = function (ev) { var b = ev.target.closest("button"); if (b) choose(+b.dataset.i, +b.dataset.i >= 0); };
   $("play").onclick = function () { if (W) setPlaying(!S.playing); }; $("prev").onclick = function () { if (W) step(-1); }; $("next").onclick = function () { if (W) step(1); };
   $("seek").oninput = function () { moveTo(+this.value); setPlaying(false); };
-  $("speed").onchange = function () { S.rate[S.inc < 0 ? "run" : "inc"] = +this.value; };
+  $("speed").onchange = function () { S.rate[S.inc < 0 ? "run" : "inc"] = +this.value || 0; };
   $("help").onclick = function () {
     var d = W && W.d.world; $("about").innerHTML = "<h2 id=abt>How to read this</h2><p>This replays failures in an invented company. Its customers send requests in on one side. Systems they depend on pass work along, out to suppliers at the far end. When one breaks, you see what fails and who loses.</p><p><strong>What really happened</strong> is the truth, which a real company never has in full. <strong class=v>What the records say</strong> is what the company itself has on file: its map of which systems need which, what it thinks each failure costs, and its incident log. Like real paperwork, some of it is missing or wrong. The “map says” figures follow the company's own map literally; they are not a blast-radius estimate.</p><p>Moving dots are samples to show the flow. Every number comes from the run.</p><dl><dt><kbd>space</kbd></dt><dd>play or pause</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>one minute; with shift, ten</dd><dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>next or previous incident</dd><dt><kbd>T</kbd> <kbd>B</kbd></dt><dd>what really happened, what the records say</dd><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>traffic, ironbow</dd><dt><kbd>U</kbd></dt><dd>tune the picture</dd><dt><kbd>esc</kbd></dt><dd>clear the selection</dd></dl>" + (d ? "<p class=muted>Computed by supaverse " + esc(d.version) + ", world " + esc(d.name) + ", seed " + d.seed + ". A replay, not a live feed.</p>" : "") + "<button class=close>Close</button>";
     $("about").querySelector(".close").onclick = function () { $("about").close(); }; $("about").showModal();
@@ -612,10 +612,11 @@
     var mine = ++asked, go = function (d) {
       $("prev").disabled = $("next").disabled = !d.incidents.length;
       W = derive(d); S.sel = null; sideKey = ""; S.playing = false; $("play").textContent = "▶"; $("play").setAttribute("aria-label", "Play"); S.inc = -1; S.t = 0; build(); lastW = $("map").clientWidth; lastH = $("map").clientHeight;
+      if (want && want.inc) S.view = want.view === "belief" ? "belief" : "truth";
       if (want && want.inc && want.t === undefined) { // a link to an incident, from the map: play it from the start
         var n = W.incs.findIndex(function (i) { return i.id === want.inc; }); if (n >= 0) return choose(n, true);
       } else if (want && want.inc) {
-        S.view = want.view === "belief" ? "belief" : "truth"; S.inc = W.incs.findIndex(function (i) { return i.id === want.inc; }); setRange(); chrome(); var r = range(); return moveTo(Math.max(r[0], Math.min(r[1], +want.t || 0)));
+        S.inc = W.incs.findIndex(function (i) { return i.id === want.inc; }); setRange(); chrome(); var r = range(); return moveTo(Math.max(r[0], Math.min(r[1], +want.t || 0)));
       }
       // open on the first incident a soft dependency causes: the case where their map and the truth differ most
       if (!W.incs.length) return choose(-1, false);

@@ -371,6 +371,12 @@ func settle(seed uint64, cos []*company) ([]town, float64) {
 			t.Lat, t.Lon = p.lat, p.lon
 		} else { // a zone with no city chosen yet: the middle of its band
 			t.Lon = float64(off) * 15
+			// -12 and +12 share a meridian, as do -11 and +13: one goes south, the other north
+			if off >= 12 {
+				t.Lat = 25
+			} else if off <= -12 {
+				t.Lat = -25
+			}
 		}
 		t.X, t.Y = onGlobe(t.Lat, t.Lon)
 		names := append([]string(nil), streetNames...)
