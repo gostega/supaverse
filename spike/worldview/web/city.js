@@ -563,7 +563,7 @@
       e.preventDefault(); open(false); openReplay(a.getAttribute("href"));
     });
     // the reader may have moved to another incident since it opened
-    ["pointerdown", "focus", "click"].forEach(function (n) { $("rfull").addEventListener(n, function () { this.href = $("rframe").contentWindow.location.href; }); });
+    ["pointerdown", "focus", "click"].forEach(function (n) { $("rfull").addEventListener(n, function () { var here = $("rframe").contentWindow.here; if (here) this.href = here(); }); });
     $("rclose").onclick = closeReplay; wide.addEventListener("change", function () { if (!wide.matches) closeReplay(); });
   }
 

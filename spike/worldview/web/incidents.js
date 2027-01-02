@@ -597,7 +597,9 @@
     if (W && S.playing && !dragging) {
       // the whole run slows down inside an incident, or a half-hour outage would pass in half a second
       // the minutes either side of an incident pass faster than the incident does
-      S.t += dt * (S.inc < 0 ? active(S.t) ? Math.min(pace(active(S.t)), S.rate.run) : S.rate.run : active(S.t) ? pace() : Math.max(3, pace())); var r = range();
+      var rate = S.inc < 0 ? active(S.t) ? Math.min(pace(active(S.t)), S.rate.run) : S.rate.run : active(S.t) ? pace() : Math.max(3, pace()), to = S.t + dt * rate, r = range();
+      W.incs.forEach(function (i) { if (i.s > S.t && i.s < to) to = i.s; }); // or a short one could pass between two frames
+      S.t = to;
       if (S.inc < 0 && $("skip").checked && !active(S.t)) {
         var next = W.incs.filter(function (i) { return i.s > S.t; })[0], was = W.incs.filter(function (i) { return i.e <= S.t; }).pop();
         if (next && next.s - 25 > S.t && (!was || S.t > was.e + 25)) S.t = next.s - 25;
@@ -611,9 +613,10 @@
     requestAnimationFrame(frame);
   }
 
-  var asked = 0;   // a slow world must not replace one chosen after it
+  var asked = 0, shown = 0;   // a slow world must not replace one chosen after it
   function load(id, want) {
     var mine = ++asked, go = function (d) {
+      shown = mine;
       $("prev").disabled = $("next").disabled = !d.incidents.length;
       W = derive(d); S.sel = null; sideKey = ""; S.playing = false; $("play").textContent = "▶"; $("play").setAttribute("aria-label", "Play"); S.inc = -1; S.t = 0; build(); lastW = $("map").clientWidth; lastH = $("map").clientHeight;
       if (want && want.inc) S.view = want.view === "belief" ? "belief" : "truth";
@@ -640,6 +643,8 @@
     }
     follow(); addEventListener("hashchange", follow);
   }).catch(fail);
+  // for the map's "Open full page": what is on screen now, or what was asked for if that is still loading
+  window.here = function () { if (W && shown === asked) save(); return location.href; };
   // beside the map: the map has its own title and links, and says when it is shut
   if (self !== top) { document.documentElement.classList.add("beside"); addEventListener("message", function (e) { if (e.origin === location.origin && e.data === "pause" && W) setPlaying(false); }); }
   requestAnimationFrame(frame);
