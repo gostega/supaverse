@@ -92,6 +92,8 @@ type block struct {
 type town struct {
 	Name    string   `json:"name"`
 	Offset  int      `json:"utc"`
+	Lat     float64  `json:"lat"`
+	Lon     float64  `json:"lon"`
 	N       int      `json:"n"` // blocks per side
 	X       float64  `json:"x"`
 	Y       float64  `json:"y"`
@@ -138,11 +140,11 @@ func drawCity(worlds []*spec.World) ([]byte, error) {
 		incs = append(incs, i...)
 	}
 	nameAll(seed, cos)
-	towns := settle(seed, cos)
+	towns, width := settle(seed, cos)
 	supply(seed, cos)
 	sort.SliceStable(incs, func(i, j int) bool { return incs[i].Start < incs[j].Start })
 	return json.Marshal(map[string]any{
-		"version": version.Version, "hours": cityHours, "block": blockSize, "road": roadWidth,
+		"version": version.Version, "hours": cityHours, "block": blockSize, "road": roadWidth, "globe": width, "lon0": globeLon,
 		"towns": towns, "companies": cos, "incidents": incs,
 	})
 }
@@ -254,7 +256,6 @@ func cityWorld(w *spec.World) ([]*company, []cityIncident, error) {
 		for _, it := range t.sells {
 			c.Sells = append(c.Sells, item{it.Name, math.Round(it.Price*scale*2) * 50})
 		}
-		c.Name = t.pattern
 		out = append(out, c)
 	}
 
@@ -296,33 +297,44 @@ func cityWorld(w *spec.World) ([]*company, []cityIncident, error) {
 
 func pick(s *gen.Stream, xs []string) string { return xs[int(s.Float64()*float64(len(xs)))] }
 
-// nameAll fills each generated company's "%s Bakery" with a made-up word and
-// gives it an owner. A word is used once on the whole map; when the made-up
-// words run short, a number keeps them apart.
+// nameAll gives each generated company an owner and a name its trade would
+// use, often the owner's. A name is used once on the whole map.
 func nameAll(seed uint64, cos []*company) {
 	used := map[string]bool{}
 	for _, c := range cos {
-		if !strings.Contains(c.Name, "%s") {
+		if c.Name != "" {
+			used[c.Name] = true
+		}
+	}
+	for _, c := range cos {
+		if c.Name != "" {
 			continue
 		}
 		s := gen.NewStream(seed, c.ID, "city:name")
-		word := pick(s, nameHead) + pick(s, nameTail)
-		for try := 0; used[word] && try < 200; try++ {
-			word = pick(s, nameHead) + pick(s, nameTail)
+		last, first := surnames[c.offset], firstNames[c.offset]
+		if last == nil {
+			last, first = surnames[0], firstNames[0]
 		}
-		for base, n := word, 2; used[word]; n++ {
-			word = fmt.Sprintf("%s %d", base, n)
+		forms := tradeNames[c.Trade]
+		for try := 1; c.Name == ""; try++ {
+			owner, partner := pick(s, last), pick(s, last)
+			n := strings.NewReplacer("{s}", owner, "{t}", partner).Replace(pick(s, forms))
+			if try > 200 { // every name this trade has is taken
+				n = fmt.Sprintf("%s %d", n, len(used)+1)
+			}
+			if used[n] || owner == partner {
+				continue
+			}
+			used[n] = true
+			c.Name, c.Owner = n, pick(s, first)+" "+owner
 		}
-		used[word] = true
-		c.Name = fmt.Sprintf(c.Name, word)
-		c.Owner = pick(s, firstNames) + " " + pick(s, nameHead) + pick(s, surTail)
 	}
 }
 
 // settle puts every company in the town of its time zone and on a street.
 // Whole-block companies take the middle, then mid-size, then shops; homes and
 // parks fill the rest.
-func settle(seed uint64, cos []*company) []town {
+func settle(seed uint64, cos []*company) ([]town, float64) {
 	byOff := map[int][]*company{}
 	var offs []int
 	for _, c := range cos {
@@ -355,7 +367,12 @@ func settle(seed uint64, cos []*company) []town {
 		}
 		n := int(math.Ceil(math.Sqrt(float64(len(groups)) + 4)))
 		t := town{Name: townName(off), Offset: off, N: n}
-		t.X, t.Y = townSpot(ti, len(offs))
+		if p, ok := places[off]; ok {
+			t.Lat, t.Lon = p.lat, p.lon
+		} else { // a zone with no city chosen yet: the middle of its band
+			t.Lon = float64(off) * 15
+		}
+		t.X, t.Y = onGlobe(t.Lat, t.Lon)
 		names := append([]string(nil), streetNames...)
 		for i := 0; len(names) < n+1; i++ { // a town too big for the list: Ropewalk 2
 			names = append(names, fmt.Sprintf("%s %d", streetNames[i%len(streetNames)], i/len(streetNames)+2))
@@ -395,8 +412,7 @@ func settle(seed uint64, cos []*company) []town {
 		}
 		towns = append(towns, t)
 	}
-	spread(towns)
-	return towns
+	return towns, spread(towns)
 }
 
 // lots places a block's companies, two rows back to back, and returns the
@@ -469,26 +485,37 @@ func supply(seed uint64, cos []*company) {
 }
 
 func townName(off int) string {
-	if n, ok := townNames[off]; ok {
-		return n
+	if p, ok := places[off]; ok {
+		return p.name
 	}
 	return fmt.Sprintf("UTC%+d", off)
 }
 
-// townSpot lays towns out west to east by time zone, alternately up and down
-// so a map of four stays close to square. Screen right is (+x, -y).
-func townSpot(i, n int) (x, y float64) {
-	sx := (float64(i) - float64(n-1)/2) * 35
-	sy := 17 + 8*float64(i/2)
-	if i%2 == 1 {
-		sy = -sy
+// The map is the whole globe in Mollweide's projection: an ellipse globeWidth
+// map units across and half as high. It is centred on 11 E so its edge runs
+// down the Bering Strait and cuts no continent. The page draws the land with
+// the same projection (moll in city.js).
+const (
+	globeWidth = 590.0
+	globeLon   = 11.0
+)
+
+// onGlobe is a place's spot in map units. Screen right is (+x, -y).
+func onGlobe(lat, lon float64) (x, y float64) {
+	p := lat * math.Pi / 180
+	a := p
+	for i := 0; i < 20 && math.Abs(lat) < 89.9; i++ {
+		a -= (2*a + math.Sin(2*a) - math.Pi*math.Sin(p)) / (2 + 2*math.Cos(2*a))
 	}
-	return sy + sx/2, sy - sx/2
+	dl := math.Mod(lon-globeLon+540, 360) - 180
+	u, v := globeWidth/2*dl/180*math.Cos(a), -globeWidth/4*math.Sin(a)
+	return v + u/2, v - u/2
 }
 
-// spread moves towns apart, all by one factor, until the widest pair has sea
-// between them. The example worlds' towns already fit and stay where they are.
-func spread(towns []town) {
+// spread grows the globe, and every town's distance from its middle with it,
+// until each pair of towns has room between them. It returns the globe's width.
+// The example worlds' towns already fit.
+func spread(towns []town) float64 {
 	const sea = 6.0
 	side := func(t town) float64 { return float64(t.N)*(blockSize+roadWidth) + roadWidth }
 	k := 1.0
@@ -502,4 +529,5 @@ func spread(towns []town) {
 		towns[i].X *= k
 		towns[i].Y *= k
 	}
+	return globeWidth * k
 }

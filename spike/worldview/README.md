@@ -3,7 +3,7 @@
 Two pages over the example worlds:
 
 - **The world map** (`/`): every organisation in every world, as a building in
-  a town, and how they trade. Question: *can someone see the whole world at
+  a city on a globe, and how they trade. Question: *can someone see the whole world at
   once, and walk up to anyone in it?*
 - **The incident replay** (`/incidents.html`): one world's incidents, who lost
   what, and what the organisation's own records got wrong about it.
@@ -20,10 +20,26 @@ network the pages fall back to system fonts and still work.
 
 ## The world map
 
-Four islands, one per UTC offset in the specs, because a time zone is the only
-geography a world has. 95 organisations: 50 merchants, 40 tenants, the two
-platforms they run on, the card scheme, the identity provider and the clinic.
-A clock runs Monday to Sunday and each island has its own day and night.
+The whole globe as an oval (Mollweide), with a line for each hour of UTC
+offset, and four islands on it, one per offset in the specs, because a time
+zone is the only geography a world has. Each island stands on a real city in
+its zone: Bogotá, London, Kinshasa, Brisbane. 95 organisations: 50 merchants,
+40 tenants, the two platforms they run on (Thin Zebra and DataDoggy), the card
+scheme, the identity provider and the clinic. A clock runs Monday to Sunday and
+night moves across with it. A world's offset never changes, so London here does
+not have summer time. Coastlines are Natural Earth's 1:110m land, which is in
+the public domain, rounded to a tenth of a degree (`web/land.json`).
+
+**Incidents.** A red banner hangs over the company whose system broke, with a
+link into the replay. Time slows so that each one lasts at least 30 seconds;
+the menu can turn that off. The incident itself is unchanged. On a screen 1200px
+or wider the replay slides in over the right half and the map pauses; on a
+narrower one the link opens the replay's own page. The replay gives every
+incident at least 40 seconds unless the reader picks a speed.
+
+**Themes** change the panels, labels and the page around the globe, never the
+globe, the buildings, the red banner or the replay. The default matches the
+replay.
 
 **What is the world's and what is made up.** A world says little about a
 generated customer: an id, a persona, an average sale, a volume per hour and
@@ -31,7 +47,7 @@ who it runs on. The map needs more than that.
 
 | From the world | Made up here (`city.go`, `citynames.go`) |
 |---|---|
-| kind, persona, time zone, hourly volume, average sale | town, street, number |
+| kind, persona, time zone, hourly volume, average sale | city, street, number |
 | who it runs on, for which product, its retries and fallback | name and owner of a generated customer |
 | the platforms' names, systems, suppliers and products | trade, and products with prices, picked to suit its average sale |
 | incidents, and the share of attempts they fail | who buys supplies from whom |

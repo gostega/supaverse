@@ -275,3 +275,58 @@ func TestTwoSystemsCannotShareARegisterName(t *testing.T) {
 		t.Errorf("got error %v", err)
 	}
 }
+
+// Cities stand where they are on the globe, in order of their time zones, and
+// the globe grows when a town would not fit.
+func TestCitiesStandOnTheGlobe(t *testing.T) {
+	b, err := dumpCity("../../spec/worlds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Globe float64 `json:"globe"`
+		Towns []town  `json:"towns"`
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Globe != globeWidth {
+		t.Errorf("the example towns should fit: the globe is %.0f wide, not %.0f", c.Globe, globeWidth)
+	}
+	west := math.Inf(-1)
+	for _, x := range c.Towns {
+		across, down := x.X-x.Y, (x.X+x.Y)/2
+		if e := math.Hypot(across/(c.Globe/2), down/(c.Globe/4)); e >= 1 {
+			t.Errorf("%s is off the globe", x.Name)
+		}
+		if across <= west {
+			t.Errorf("%s is not east of the zone before it", x.Name)
+		}
+		if (down < 0) != (x.Lat > 0) {
+			t.Errorf("%s is on the wrong side of the equator", x.Name)
+		}
+		west = across
+	}
+	big := []town{{N: 20}, {N: 20}}
+	big[0].X, big[0].Y = onGlobe(0, 0)
+	big[1].X, big[1].Y = onGlobe(0, 15)
+	if spread(big) <= globeWidth {
+		t.Error("two big towns an hour apart did not make the globe grow")
+	}
+}
+
+// Every trade has names, and none is left with its blanks showing.
+func TestCompanyNamesAreFilledIn(t *testing.T) {
+	for persona, list := range trades {
+		for _, tr := range list {
+			if len(tradeNames[tr.name]) == 0 {
+				t.Errorf("%s: no names for %q", persona, tr.name)
+			}
+		}
+	}
+	for _, c := range loadCity(t).Companies {
+		if strings.ContainsAny(c.Name+c.Owner, "{}") {
+			t.Errorf("%s is called %q, run by %q", c.ID, c.Name, c.Owner)
+		}
+	}
+}

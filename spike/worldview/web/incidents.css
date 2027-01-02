@@ -23,6 +23,7 @@ h1, h2, h3, p { margin: 0; }
 .top { grid-area: top; display: flex; align-items: center; gap: 10px 18px; }
 .top h1 { font: 700 21px/1 var(--head); letter-spacing: .24em; color: var(--bright); }
 .top a { text-decoration: none; }
+.beside .top :is(h1, a) { display: none; }
 .top .view { margin-left: auto; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 2px; }
 .seg button { border: 0; background: none; color: var(--mute); padding: 6px 12px; border-radius: 3px; white-space: nowrap; }

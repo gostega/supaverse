@@ -16,12 +16,11 @@ button { cursor: pointer; }
 #top, #dir, #card, #bar, #zoom { position: fixed; background: var(--paper); border-radius: 8px; box-shadow: 0 2px 14px #06243355; }
 
 #top { top: var(--gap); left: var(--gap); right: var(--gap); display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 16px; width: fit-content; max-width: calc(100% - 2 * var(--gap)); }
-#top h1 { font: 700 24px/1 var(--head); }
+#top h1 { flex: none; font: 700 24px/1 var(--head); }
 #towns { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 #towns button { flex: none; border: 0; background: none; border-radius: 6px; padding: 4px 12px; text-align: left; line-height: 1.2; min-height: 44px; }
 #towns button:hover { background: var(--tint); }
 #towns b { display: block; font-weight: 600; } #towns span { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
-#dirbtn, #ovbtn { display: none; flex: none; border: 1px solid var(--blue); color: var(--blue); background: none; border-radius: 6px; min-height: 44px; padding: 0 14px; font-weight: 600; }
 
 #dir { top: 84px; left: var(--gap); bottom: 100px; width: 288px; display: flex; flex-direction: column; overflow: hidden; }
 #q { flex: none; margin: 12px 12px 8px; padding: 0 12px; height: 44px; font-size: 16px; border: 1px solid #9fb3bf; border-radius: 6px; background: #fff; }
@@ -77,14 +76,13 @@ dialog h2 { font: 700 26px/1.1 var(--head); margin-bottom: 10px; } dialog p { ma
 
 @media (max-width: 1180px) { #layers button { padding: 0 9px; font-size: 14px; } #dir { width: 252px; } #zoom { left: 276px; } #card { width: 312px; } }
 @media (max-width: 1000px) {
-  #dirbtn { display: block; } #top { width: auto; }
   #dir { display: none; width: min(360px, calc(100% - 24px)); z-index: 3; } .dir #dir { display: flex; }
   #zoom { left: var(--gap); bottom: 156px; }
   #bar { flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); } #week { order: 3; flex: 1 0 100%; } #layers { margin-left: auto; }
   #dir { bottom: 156px; } #card { max-height: calc(100% - 230px); }
 }
 @media (max-width: 700px) {
-  #ovbtn { display: block; } .idlex { display: block !important; }
+  .idlex { display: block !important; }
   :root { --gap: 8px; }
   #top { flex-wrap: wrap; gap: 4px 8px; padding: 6px 8px 4px 12px; top: max(8px, env(safe-area-inset-top)); } #top h1 { flex: 1; font-size: 22px; } #towns { order: 3; flex: 1 0 100%; } #towns button { padding: 3px 10px; }
   #dir { top: 116px; bottom: 8px; width: auto; right: 8px; }
@@ -94,3 +92,55 @@ dialog h2 { font: 700 26px/1.1 var(--head); margin-bottom: 10px; } dialog p { ma
   #card { top: auto; left: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 54%; z-index: 2; padding: 14px 16px; }
   #card.idle { display: none; } .world #card.idle { display: block; }
 }
+
+/* themes: panels, type and the page around the globe. The sim keeps its own colours. */
+:root, [data-theme=classic] { --on: #fff; --field: #fff; --edge: #9fb3bf; --space: #e3ecf0; --r: 8px; --shade: #06243355; --badbg: #fdeae7; --badink: #7d140b; }
+[data-theme=night] { color-scheme: dark; --paper: #0e1626; --ink: #e6eef8; --mute: #93a7c0; --line: #22314a; --blue: #8fc9ff; --on: #07101c; --tint: #1b2b45; --red: #ff8a8a; --field: #131e32; --edge: #34486a; --space: #05070d; --badbg: #34151c; --badink: #ffc1c1; --shade: #000a; --r: 4px; --sans: "IBM Plex Sans", system-ui, sans-serif; --head: Rajdhani, "IBM Plex Sans", sans-serif; }
+[data-theme=signal] { --paper: #ffffff; --ink: #111111; --mute: #5a5a5a; --line: #dcdcdc; --blue: #111111; --on: #ffd800; --tint: #ffe95c; --red: #d4200c; --field: #fff; --edge: #111; --space: #f0f0ee; --badbg: #d4200c; --badink: #fff; --shade: #0003; --r: 0px; --sans: Archivo, system-ui, sans-serif; --head: "Archivo Narrow", Archivo, sans-serif; }
+[data-theme=broad] { --paper: #fdeadd; --ink: #2a1a17; --mute: #7a5f56; --line: #e6c8b8; --blue: #7d1f2b; --on: #fdeadd; --tint: #f6d6c5; --red: #b3261e; --field: #fff5ee; --edge: #c49f8e; --space: #f4d8c8; --badbg: #7d1f2b; --badink: #fff1e8; --shade: #5b2a1c40; --r: 2px; --sans: Newsreader, Georgia, serif; --head: Newsreader, Georgia, serif; }
+[data-theme=field] { color-scheme: dark; --paper: #1d3329; --ink: #f0eed8; --mute: #a9bda6; --line: #35503f; --blue: #e6b95a; --on: #1b2a1f; --tint: #2c4a3a; --red: #ff9a7a; --field: #243e32; --edge: #55745f; --space: #12211a; --badbg: #5a2a1c; --badink: #ffd9c9; --shade: #0008; --r: 6px; --sans: "Zilla Slab", Georgia, serif; --head: "Zilla Slab", Georgia, serif; }
+[data-theme=plum] { color-scheme: dark; --paper: #2b1733; --ink: #fbeaf3; --mute: #c3a3c4; --line: #47294f; --blue: #ff8d73; --on: #2b1021; --tint: #47264f; --red: #ff6f91; --field: #371f41; --edge: #6b4373; --space: #180b1e; --badbg: #5d1a3c; --badink: #ffd3e0; --shade: #0009; --r: 14px; --sans: "Bricolage Grotesque", system-ui, sans-serif; --head: "Bricolage Grotesque", system-ui, sans-serif; }
+[data-theme=control] { color-scheme: dark; --paper: #050a06; --ink: #b9f5c4; --mute: #6fae7d; --line: #1b3a22; --blue: #5dff86; --on: #031006; --tint: #0f2a16; --red: #ffb000; --field: #08120a; --edge: #2c5c38; --space: #000000; --badbg: #2e2000; --badink: #ffcf5c; --shade: #0f05; --r: 0px; --sans: "Share Tech Mono", ui-monospace, monospace; --head: "Share Tech Mono", ui-monospace, monospace; }
+[data-theme=classic] { color-scheme: light; --paper: #fdfefe; --ink: #10222e; --mute: #4c6271; --line: #d3dee4; --blue: #0a5a9c; --tint: #e6f0f8; --red: #c6281c; --sans: Barlow, system-ui, sans-serif; --head: "Barlow Semi Condensed", Barlow, sans-serif; }
+
+body { background: var(--space); }
+#top, #dir, #card, #bar, #zoom, #menu { border-radius: var(--r); box-shadow: 0 2px 14px var(--shade); border: 1px solid var(--line); }
+#q, #speed, #groups button, #layers button { background: var(--field); } #q, #speed, #layers { border-color: var(--edge); border-radius: calc(var(--r) * .75); }
+#play, dialog button { color: var(--on); border-radius: calc(var(--r) * .75); } dialog { border-radius: var(--r); }
+#list button[aria-current=true] { color: var(--on); } #list [aria-current=true] small { color: var(--on); opacity: .8; }
+#groups button[aria-pressed=true], #layers button[aria-pressed=true] { background: var(--tint); } .alert { background: var(--badbg); color: var(--badink); } .alert a { color: inherit !important; }
+[data-theme=signal] :is(#layers button[aria-pressed=true], #groups button[aria-pressed=true]) { color: #111; }
+
+#top { padding-left: 8px; } #burger { flex: none; width: 44px; height: 44px; border: 0; border-radius: calc(var(--r) * .75); background: none; display: grid; gap: 5px; place-content: center; } #burger:hover, #burger[aria-expanded=true] { background: var(--tint); } #burger i { width: 22px; height: 2px; background: var(--ink); }
+#menu { position: fixed; z-index: 6; top: 84px; left: var(--gap); width: 300px; max-height: calc(100% - 184px); overflow-y: auto; background: var(--paper); padding: 8px; }
+#menu > a, #menu > button { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; background: none; text-align: left; color: var(--ink); text-decoration: none; font-weight: 600; border-radius: calc(var(--r) * .75); } #menu > :is(a, button):hover { background: var(--tint); } #menu > a { color: var(--blue); } #menu > a::after { content: " \2192"; }
+#menu h2 { font: 700 17px/1.2 var(--head); padding: 12px 12px 6px; border-top: 1px solid var(--line); margin-top: 6px; }
+#themes { display: grid; gap: 6px; } #themes button { display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.25; }
+#themes b { font: 700 17px/1.2 var(--head); } #themes small { grid-column: 1; color: var(--mute); font-size: 13px; } #themes span { grid-area: 1 / 2 / 3; display: flex; } #themes span i { width: 16px; height: 26px; background: var(--space); } #themes span i:nth-child(2) { background: var(--tint); } #themes span i:nth-child(3) { background: var(--blue); }
+#themes button[aria-pressed=true] { outline: 3px solid var(--blue); outline-offset: -1px; }
+#dir { display: none; } .dir #dir { display: flex; } #zoom { left: var(--gap); } .dir #zoom { left: 312px; }
+#card.idle { display: none; } .world #card.idle { display: block; } .world .idlex { display: block; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; font-weight: 600; cursor: pointer; } .check input { width: 18px; height: 18px; accent-color: var(--blue); }
+
+/* an incident, over the company that is having it. The same red in every theme. */
+#banners { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.flag { position: absolute; left: 0; top: 0; width: 264px; padding: 10px 14px 12px; border-radius: 6px; background: #c6281c; color: #fff; font: 14px/1.35 var(--sans); box-shadow: 0 6px 24px #0008, 0 0 0 2px #ffffffd0; pointer-events: auto; will-change: transform; }
+.flag::after { content: ""; position: absolute; left: clamp(14px, var(--px), 250px); bottom: -11px; margin-left: -10px; border: solid transparent; border-width: 11px 10px 0; border-top-color: #c6281c; } .flag.far::after { display: none; }
+.flag b { display: block; font: 700 19px/1.15 var(--head); } .flag p { font-variant-numeric: tabular-nums; }
+.flag .who { border: 0; background: none; padding: 1px 0; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: inherit; }
+.flag .left { display: block; height: 4px; margin: 8px 0 0; background: #0004; border-radius: 2px; overflow: hidden; } .flag .left i { display: block; height: 100%; background: #fff; transform-origin: 0 0; }
+.flag .btn { display: block; margin-top: 10px; padding: 9px 12px; border-radius: 4px; background: #fff; color: #8f1710; font-weight: 700; text-align: center; text-decoration: none; } .flag .btn:hover { background: #ffe3df; }
+.flag.over { background: #23323c; } .flag.over::after { border-top-color: #23323c; } .flag.over .left { visibility: hidden; } .flag.over .btn { color: #23323c; }
+
+/* the replay, beside the map on a wide screen. It keeps its own colours. */
+#replay { position: fixed; z-index: 7; top: 0; right: 0; bottom: 0; width: 50vw; display: flex; flex-direction: column; background: #07090f; color: #e6eef8; border-left: 1px solid #22314a; transform: translateX(100%); visibility: hidden; transition: transform .35s cubic-bezier(.2, .8, .2, 1), visibility 0s .35s; }
+.replaying #replay { transform: none; visibility: visible; transition-delay: 0s; box-shadow: -8px 0 40px #000a; }
+#replay header { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-bottom: 1px solid #22314a; font-family: "IBM Plex Sans", system-ui, sans-serif; } #replay header b { flex: 1; font: 700 20px/1 Rajdhani, sans-serif; }
+#replay header :is(a, button) { min-height: 40px; display: grid; place-items: center; padding: 0 14px; border: 1px solid #34486a; border-radius: 4px; background: none; color: #8fc9ff; font: 500 14px "IBM Plex Sans", system-ui, sans-serif; text-decoration: none; } #replay header :is(a, button):hover { background: #1b2b45; }
+#rframe { flex: 1; border: 0; width: 100%; }
+.replaying #top { max-width: calc(50vw - 2 * var(--gap)); } .replaying :is(#bar, #card) { right: calc(50vw + var(--gap)); }
+@media (max-width: 2100px) { .replaying #bar { flex-wrap: wrap; gap: 6px 10px; } .replaying #week { order: 3; flex: 1 0 100%; } .replaying #layers { margin-left: auto; } .replaying #zoom, .replaying #dir { bottom: 156px; } .replaying #card { max-height: calc(100% - 250px); } }
+@media (max-width: 1500px) { .replaying #layers { display: none; } }
+@media (prefers-reduced-motion: reduce) { #replay { transition: none; } }
+@media (max-width: 1000px) { .dir #zoom { left: var(--gap); } }
+@media (max-width: 700px) { #menu { top: 116px; width: auto; right: 8px; } .dir #dir { z-index: 4; } .flag { width: calc(100% - 16px); display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; padding: 7px 8px 8px 12px; } .flag b { font-size: 17px; } .flag .who { grid-area: 2 / 1; justify-self: start; } .flag p { grid-area: 3 / 1; font-size: 13px; } .flag .left { grid-area: 4 / 1 / 5 / 3; margin-top: 5px; } .flag .btn { grid-area: 1 / 2 / 4; margin: 0; } }

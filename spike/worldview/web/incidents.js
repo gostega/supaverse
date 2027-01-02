@@ -7,7 +7,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   // inc is an index into W.incs, or -1 for the whole run. rate is simulated minutes per second, one per scale.
-  var S = { view: "truth", lens: 0, inc: -1, t: 0, playing: false, rate: { inc: 3, run: 60 }, sel: null, open: false };
+  var S = { view: "truth", lens: 0, inc: -1, t: 0, playing: false, rate: { inc: 0, run: 60 }, sel: null, open: false };
   var W = null, worlds = [], cache = {}, M = null;
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -224,8 +224,10 @@
     if (on && S.t >= range()[1] - .5) moveTo(range()[0]);
     S.playing = on; $("play").textContent = on ? "❚❚" : "▶"; $("play").setAttribute("aria-label", on ? "Pause" : "Play"); if (!on) save();
   }
+  // Minutes a second inside an incident: the reader's choice, or the fastest that still leaves 40 seconds to watch it.
+  function pace(i) { i = i || W.incs[S.inc]; return S.rate.inc || [3, 2, 1].filter(function (m) { return (i.e - i.s) / m >= 40; })[0] || .5; }
   function setRange() {
-    var r = range(), s = $("seek"); s.min = r[0]; s.max = r[1]; $("speed").value = S.rate[S.inc < 0 ? "run" : "inc"]; $("skipbox").hidden = S.inc >= 0;
+    var r = range(), s = $("seek"); s.min = r[0]; s.max = r[1]; $("speed").value = S.inc < 0 ? S.rate.run : pace(); $("skipbox").hidden = S.inc >= 0;
     var i = W.incs[S.inc], b = $("band"); b.hidden = !i; if (i) { b.style.left = (i.s - r[0]) / (r[1] - r[0]) * 100 + "%"; b.style.width = (i.e - i.s) / (r[1] - r[0]) * 100 + "%"; }
   }
   // Scrubbing the whole-run strip follows the playhead: into an incident, or out to the whole run.
@@ -590,7 +592,8 @@
     var dt = Math.min(.05, (now - (prev || now)) / 1000); prev = now;
     if (W && S.playing && !dragging) {
       // the whole run slows down inside an incident, or a half-hour outage would pass in half a second
-      S.t += dt * (S.inc < 0 ? active(S.t) ? Math.min(10, S.rate.run) : S.rate.run : S.rate.inc); var r = range();
+      // the minutes either side of an incident pass faster than the incident does
+      S.t += dt * (S.inc < 0 ? active(S.t) ? Math.min(pace(active(S.t)), S.rate.run) : S.rate.run : active(S.t) ? pace() : Math.max(3, pace())); var r = range();
       if (S.inc < 0 && $("skip").checked && !active(S.t)) {
         var next = W.incs.filter(function (i) { return i.s > S.t; })[0], was = W.incs.filter(function (i) { return i.e <= S.t; }).pop();
         if (next && next.s - 25 > S.t && (!was || S.t > was.e + 25)) S.t = next.s - 25;
@@ -609,7 +612,9 @@
     var mine = ++asked, go = function (d) {
       $("prev").disabled = $("next").disabled = !d.incidents.length;
       W = derive(d); S.sel = null; sideKey = ""; S.playing = false; $("play").textContent = "▶"; $("play").setAttribute("aria-label", "Play"); S.inc = -1; S.t = 0; build(); lastW = $("map").clientWidth; lastH = $("map").clientHeight;
-      if (want && want.inc) {
+      if (want && want.inc && want.t === undefined) { // a link to an incident, from the map: play it from the start
+        var n = W.incs.findIndex(function (i) { return i.id === want.inc; }); if (n >= 0) return choose(n, true);
+      } else if (want && want.inc) {
         S.view = want.view === "belief" ? "belief" : "truth"; S.inc = W.incs.findIndex(function (i) { return i.id === want.inc; }); setRange(); chrome(); var r = range(); return moveTo(Math.max(r[0], Math.min(r[1], +want.t || 0)));
       }
       // open on the first incident a soft dependency causes: the case where their map and the truth differ most
@@ -623,8 +628,14 @@
   function fail(e) { $("caption").innerHTML = "<div class=err>Could not load the world: " + esc(e.message) + "</div>"; }
   get("data/index.json").then(function (l) {
     worlds = l; $("worlds").innerHTML = l.map(function (w) { return "<button data-w='" + esc(w.name) + "'>" + esc(w.title) + "</button>"; }).join("");
-    var want = Object.fromEntries(new URLSearchParams(location.hash.slice(1))), ok = l.some(function (w) { return w.name === want.world; }), first = l.some(function (w) { return w.name === "toy-gateway"; }) ? "toy-gateway" : l[0].name;
-    load(ok ? want.world : first, ok ? want : null);
+    var first = l.some(function (w) { return w.name === "toy-gateway"; }) ? "toy-gateway" : l[0].name;
+    function follow() {
+      var want = Object.fromEntries(new URLSearchParams(location.hash.slice(1))), ok = l.some(function (w) { return w.name === want.world; });
+      load(ok ? want.world : first, ok ? want : null);
+    }
+    follow(); addEventListener("hashchange", follow);
   }).catch(fail);
+  // beside the map: the map has its own title and links, and says when it is shut
+  if (self !== top) { document.documentElement.classList.add("beside"); addEventListener("message", function (e) { if (e.origin === location.origin && e.data === "pause" && W) setPlaying(false); }); }
   requestAnimationFrame(frame);
 })();
