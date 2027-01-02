@@ -98,7 +98,7 @@ parties:
 
   - id: scheme
     kind: scheme
-    name: Card scheme
+    name: MasterCarrd
     systems:
       - { id: network, name: Scheme network, category: third_party }
 
