@@ -386,7 +386,7 @@
       var rate = on.reduce(function (v, i) { var m = (i.end - i.start) / HOLD; if (S.slow && m < v) { S.slowed = true; return m; } return v; }, S.speed);
       var to = S.t + dt * rate; // stop at the start of the next incident, or a short one could pass between two frames
       D.incidents.forEach(function (i) { if (i.start > S.t && i.start < to) to = i.start; });
-      S.t = mod(to, D.hours);
+      S.t = to < D.hours ? to : mod(to, D.hours); // mod rounds, and a start rounded down would never begin
       on.forEach(function (i) { if (!live(i) && S.t >= was) over[i.world + i.id] = S.clock + 8; });
     }
     if (S.play || !still) S.clock += dt;
