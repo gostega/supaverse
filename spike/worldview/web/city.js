@@ -317,7 +317,7 @@
   function when(h) { return DAYS[Math.floor(h / 24) % 7] + " " + hhmm(h) + " UTC"; }
   function go(id, text) { return "<button class=go data-go='" + esc(id) + "'>" + esc(text || by[id].name) + "</button>"; }
   function chart(vals) {
-    var m = Math.max.apply(0, vals), p = vals.map(function (v, i) { return (i / 167 * 300).toFixed(1) + "," + (56 - v / m * 50).toFixed(1); }).join(" ");
+    var m = Math.max.apply(0, vals) || 1, p = vals.map(function (v, i) { return (i / 167 * 300).toFixed(1) + "," + (56 - v / m * 50).toFixed(1); }).join(" ");
     return "<svg viewBox='0 0 300 62' preserveAspectRatio=none role=img aria-label='Hour by hour over the week'><polygon points='0,58 " + p + " 300,58' fill='#cfe2f1'/><polyline points='" + p + "' fill=none stroke='#0a5a9c' stroke-width=1.5 vector-effect=non-scaling-stroke /><line id=hand y1=0 y2=62 stroke='#c6281c' stroke-width=2 vector-effect=non-scaling-stroke /></svg><div class=days>" + DAYS.map(function (d) { return "<span>" + d + "</span>"; }).join("") + "</div>";
   }
   function links(l, n) { var li = l.map(function (x) { return "<li>" + go(x.to) + " <span>" + esc(x.for) + "</span></li>"; }); return "<ul>" + li.slice(0, n).join("") + "</ul>" + (li.length > n ? "<details class=more><summary>" + (li.length - n) + " more</summary><ul>" + li.slice(n).join("") + "</ul></details>" : ""); }
@@ -335,7 +335,7 @@
       if (c.customers.length) { var tot = D.sum[c.id]; h += "<div class=two><div><p class=big data-sum='" + esc(c.id) + "'></p><p>" + (c.customers[0].unit === "money" ? "attempted this hour" : "requests this hour") + "</p></div><div><p class=big>" + c.customers.length + "</p><p>customers</p></div></div>" + chart(tot); }
       h += "<h3>" + (c.party === "clinic" ? "What its staff rely on" : "What it sells") + "</h3><ul>" + c.sells.map(function (s) { return "<li class=price>" + esc(s.n) + (s.p ? "<b>" + money(s.p) + "</b>" : "") + "</li>"; }).join("") + "</ul>";
       var deal = [];
-      if (c.provider) deal.push("<li>" + go(c.provider) + " <span>for " + esc(c.takes.join(" and ").toLowerCase()) + "</span></li>");
+      if (c.provider) deal.push("<li>" + go(c.provider) + " <span>" + (c.takes ? "for " + esc(c.takes.join(" and ").toLowerCase()) : "a customer, but takes none of its products") + "</span></li>");
       (c.depends || []).forEach(function (d) { deal.push("<li>" + go(d.to) + " <span>" + esc(d.for) + "</span></li>"); });
       D.companies.forEach(function (o) { (o.depends || []).forEach(function (d) { if (d.to === c.id) deal.push("<li>" + go(o.id) + " <span>depends on it: " + esc(d.for) + "</span></li>"); }); });
       if (deal.length) h += "<h3>" + (c.provider ? "Runs on" : "Connected to") + "</h3><ul>" + deal.join("") + "</ul>";

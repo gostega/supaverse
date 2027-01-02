@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,7 +158,15 @@ func TestAnUnusualWorldStillDraws(t *testing.T) {
 	big := load("tenancy-saas") // more companies than made-up words, more blocks than street names
 	big.Populations[0].Count = 1500
 	names, addrs := map[string]bool{}, map[string]bool{}
-	for _, x := range draw(big).Companies {
+	crowded := draw(big)
+	for i, a := range crowded.Towns {
+		for _, b := range crowded.Towns[i+1:] {
+			if need := float64(a.N+b.N) / 2 * (blockSize + roadWidth); math.Abs(a.X-b.X) < need && math.Abs(a.Y-b.Y) < need {
+				t.Errorf("%s and %s overlap", a.Name, b.Name)
+			}
+		}
+	}
+	for _, x := range crowded.Companies {
 		if names[x.Name] || addrs[x.Address] {
 			t.Errorf("name %q or address %q is used twice", x.Name, x.Address)
 		}
@@ -214,5 +223,21 @@ func TestAWorldCannotTakeThePagesOwnFileNames(t *testing.T) {
 		if _, err := build(dir); err == nil || !strings.Contains(err.Error(), "cannot be called") {
 			t.Errorf("a world named %s: got error %v", n, err)
 		}
+	}
+}
+
+func TestTwoWorldsCannotShareAName(t *testing.T) {
+	b, err := os.ReadFile("../../spec/worlds/tenancy-saas.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, f := range []string{"a.yaml", "b.yaml"} {
+		if err := os.WriteFile(filepath.Join(dir, f), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := build(dir); err == nil || !strings.Contains(err.Error(), "already used") {
+		t.Errorf("got error %v", err)
 	}
 }

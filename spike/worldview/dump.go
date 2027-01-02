@@ -60,11 +60,16 @@ func dumpAll(dir string) (map[string][]byte, error) {
 	}
 	index := []entry{}
 	out := map[string][]byte{}
+	from := map[string]string{} // world name to the file it came from
 	for _, p := range paths {
 		w, err := spec.Load(p)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
+		if first, ok := from[w.Name]; ok {
+			return nil, fmt.Errorf("%s: the name %q is already used by %s", p, w.Name, first)
+		}
+		from[w.Name] = p
 		if len(w.Populations) == 0 {
 			continue
 		}
@@ -146,14 +151,23 @@ func dump(w *spec.World) ([]byte, error) {
 			prov[u.ExposureUnitID] = true
 		}
 	}
+	// A product id is unique only within its party, so one that is not the
+	// observer's carries its party's name.
+	prodID := func(party, pid string) string {
+		if party == w.Observer {
+			return pid
+		}
+		return party + "/" + pid
+	}
 	units := []unitRow{}
 	for _, u := range run.Units {
-		x := unitRow{ID: u.ID, Persona: u.Persona, Retries: w.Personas[u.Persona].Retries, Products: append([]string{}, u.Products...), Vol: map[string][]float64{}, Provisioned: prov[u.ID]}
+		x := unitRow{ID: u.ID, Persona: u.Persona, Retries: w.Personas[u.Persona].Retries, Products: []string{}, Vol: map[string][]float64{}, Provisioned: prov[u.ID]}
 		if u.Fallback != nil {
 			x.Keeps = u.Fallback.Keeps
 		}
 		for _, pid := range u.Products {
-			x.Vol[pid] = u.Volume[pid]
+			x.Products = append(x.Products, prodID(u.Provider, pid))
+			x.Vol[prodID(u.Provider, pid)] = u.Volume[pid]
 		}
 		units = append(units, x)
 	}
@@ -209,8 +223,10 @@ func dump(w *spec.World) ([]byte, error) {
 
 	obs := w.Party(w.Observer)
 	prods := []prodRow{}
-	for _, pr := range obs.Products {
-		prods = append(prods, prodRow{pr.ID, pr.Name, id(pr.Entry), pr.Metric})
+	for _, p := range w.Parties {
+		for _, pr := range p.Products {
+			prods = append(prods, prodRow{prodID(p.ID, pr.ID), pr.Name, id(pr.Entry), pr.Metric})
+		}
 	}
 	if applied == nil { // the page maps over this, so never null
 		applied = []export.Applied{}

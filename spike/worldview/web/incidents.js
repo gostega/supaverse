@@ -25,10 +25,10 @@
 
   // ── one world, derived from its data file ─────────────────────────────────
   function derive(d) {
-    var w = { d: d, start: Date.parse(d.world.start), H: d.world.hours, end: d.world.hours * 60 - 1, sys: {}, entry: {}, main: {}, unit: {} };
+    var w = { d: d, start: Date.parse(d.world.start), H: d.world.hours, end: d.world.hours * 60 - 1, sys: {}, entry: {}, main: {}, pname: {}, unit: {} };
     w.value = /value/.test(d.world.metric); w.noun = w.value ? "value" : "requests";
     d.systems.forEach(function (s) { w.sys[s.ID] = s; });
-    d.products.forEach(function (p) { w.entry[p.ID] = p.Entry; if (p.Metric === d.world.metric) w.main[p.ID] = 1; });
+    d.products.forEach(function (p) { w.entry[p.ID] = p.Entry; w.pname[p.ID] = p.Name; if (p.Metric === d.world.metric) w.main[p.ID] = 1; });
     var groups = {};
     w.units = d.units.map(function (u) {
       var vol = new Float64Array(w.H), pid = u.Products.filter(function (p) { return w.main[p]; });
@@ -450,7 +450,7 @@
     } else {
       var j = focus(), n = o.retries + 1, p = j ? j.impair[o.entry] || 0 : 0;
       h = "<h2>Customer " + o.id + "</h2><p class=muted>" + esc(W.d.personas[o.persona].title) + "</p>" + (j && p ? "<p>Each request had a " + pct(p) + " chance of failing. This customer tries " + n + " times, so " + pct(p) + (n > 1 ? " to the power of " + n : "") + ", or " + pct(Math.pow(p, n)) + ", should be lost." + (o.keeps ? " Its failover keeps " + pct(o.keeps) + " of that." : "") + "</p>" : "") +
-        "<table><tr><th>Failover</th><td>" + (o.keeps ? "keeps " + pct(o.keeps) + " of failing volume" : "none") + "</td></tr><tr><th>Uses</th><td>" + o.products.map(nice).join(", ") + "</td></tr><tr><th>Usage record</th><td class=v>" + (o.prov ? "a config flag, not traffic" : "seen in traffic") + "</td></tr></table>" +
+        "<table><tr><th>Failover</th><td>" + (o.keeps ? "keeps " + pct(o.keeps) + " of failing volume" : "none") + "</td></tr><tr><th>Uses</th><td>" + (esc(o.products.map(function (p) { return W.pname[p] || nice(p); }).join(", ")) || "nothing") + "</td></tr><tr><th>Usage record</th><td class=v>" + (o.prov ? "a config flag, not traffic" : "seen in traffic") + "</td></tr></table>" +
         "<h3>Lost in each incident</h3><div class=rows>" + W.incs.map(function (i, q) { return "<button class=row data-go='inc:" + q + "'><span>" + esc(i.title) + "</span>" + meter(i.unitShare[o.id]) + "<span>" + pct(i.unitShare[o.id]) + "</span></button>"; }).join("") + "</div>";
     }
     return "<section class=panel>" + back + h + "</section>";

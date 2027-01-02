@@ -374,6 +374,7 @@ func settle(seed uint64, cos []*company) []town {
 		}
 		towns = append(towns, t)
 	}
+	spread(towns)
 	return towns
 }
 
@@ -462,4 +463,22 @@ func townSpot(i, n int) (x, y float64) {
 		sy = -sy
 	}
 	return sy + sx/2, sy - sx/2
+}
+
+// spread moves towns apart, all by one factor, until the widest pair has sea
+// between them. The example worlds' towns already fit and stay where they are.
+func spread(towns []town) {
+	const sea = 6.0
+	side := func(t town) float64 { return float64(t.N)*(blockSize+roadWidth) + roadWidth }
+	k := 1.0
+	for i, a := range towns {
+		for _, b := range towns[i+1:] {
+			apart := math.Max(math.Abs(a.X-b.X), math.Abs(a.Y-b.Y))
+			k = math.Max(k, ((side(a)+side(b))/2+sea)/apart)
+		}
+	}
+	for i := range towns {
+		towns[i].X *= k
+		towns[i].Y *= k
+	}
 }
