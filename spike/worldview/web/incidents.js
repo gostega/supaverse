@@ -213,14 +213,18 @@
   function moveTo(t) { S.t = Math.max(0, Math.min(W.end, t)); particles.length = sparks.length = 0; if (field) field.fill(0); settle(); draw(0); tick(); }
   function choose(i, play) {
     S.inc = i; S.sel = null; if (i >= 0) S.t = range()[0]; setRange(); chrome(); moveTo(i >= 0 ? S.t : 0); setPlaying(play && !calm);
-    if (calm && i >= 0) { moveTo(W.incs[i].s + 1); save(); }
+    if (calm && i >= 0) moveTo(W.incs[i].s + 1);
+    save();
   }
   function step(dir) {
     var i = S.inc; if (!W.incs.length) return;
     if (i < 0) { for (i = dir > 0 ? 0 : W.incs.length - 1; W.incs[i] && (dir > 0 ? W.incs[i].s <= S.t : W.incs[i].e >= S.t);) i += dir; } else i += dir;
     choose((i + W.incs.length) % W.incs.length, true);
   }
+  // Beside the map and shut: it may have been shut before this page had loaded.
+  function shut() { try { return self !== top && parent.document.getElementById("replay") && !parent.document.body.classList.contains("replaying"); } catch (e) { return false; } }
   function setPlaying(on) {
+    if (on && shut()) on = false;
     if (on && S.t >= range()[1] - .5) moveTo(range()[0]);
     S.playing = on; $("play").textContent = on ? "❚❚" : "▶"; $("play").setAttribute("aria-label", on ? "Pause" : "Play"); if (!on) save();
   }
