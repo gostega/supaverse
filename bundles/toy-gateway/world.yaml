@@ -1,4 +1,4 @@
-supaverse_version: 0.5.1
+supaverse_version: 0.5.2
 seed: 20261008
 observer: gateway
 depth: 1
@@ -227,7 +227,7 @@ spec:
         router: 1
     - id: scheme
       kind: scheme
-      name: Card scheme
+      name: MasterCarrd
       utc_offset_hours: 0
       systems:
         - id: network
