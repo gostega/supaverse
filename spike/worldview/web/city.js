@@ -355,7 +355,35 @@
       f.style.transform = "translate(" + Math.round(f.at.x) + "px," + Math.round(f.at.y) + "px)"; f.style.setProperty("--px", f.at.px + "px"); f.classList.toggle("far", f.at.far);
     });
   }
-  var wasPlaying = false;
+  // The map and the replay beside it keep one clock between them, the replay's, unless the reader takes them apart.
+  // Then the map stands still, all of it, and the replay goes at its own pace.
+  var wasPlaying = false, sync = true;
+  function beside() { return document.body.classList.contains("replaying"); }
+  function showSync() {
+    document.body.classList.toggle("apart", beside() && !sync);
+    document.querySelectorAll("[data-sync]").forEach(function (b) { b.setAttribute("aria-pressed", String((b.dataset.sync === "1") === sync)); });
+  }
+  function setSync(on, play) {
+    sync = on; showSync(); if (!on) playing(false);
+    var r = $("rframe").contentWindow.replay; if (r) r.joined(play); chrome();
+  }
+  function press() { // the map's own play button, and the space bar
+    if (!beside()) return playing(!S.play); if (!sync) return setSync(true, true);
+    var r = $("rframe").contentWindow.replay; if (r) r.play(!S.play);
+  }
+  function seekTo(t) {
+    over = {}; var r = beside() && sync && $("rframe").contentWindow.replay;
+    if (r && r.seek(t * 60)) return; if (r) setSync(false); // past the end of that replay: the map goes there without it
+    S.t = t; chrome();
+  }
+  function ended(was) { D.incidents.forEach(function (i) { if (was >= i.start && was < i.end && S.t >= i.end && S.t - was < 1) over[i.world + i.id] = S.clock + 8; }); }
+  window.worldMap = { // what the replay asks of the map, in minutes; it is there only while they are together
+    together: function () { return beside() && sync; },
+    follow: function (t, on) { var was = S.t; S.t = Math.min(t / 60, D.hours - .001); if (S.t < was) over = {}; ended(was); S.slowed = S.slow && D.incidents.some(live); if (S.play !== on) playing(on); },
+    // other worlds' incidents slow the clock too, and it stops at their starts
+    rate: function (t, world, most) { return !S.slow ? most : D.incidents.reduce(function (v, i) { return i.world !== world && t >= i.start * 60 && t < i.end * 60 ? Math.min(v, (i.end - i.start) * 60 / HOLD) : v; }, most); },
+    next: function (t, to) { D.incidents.forEach(function (i) { var s = i.start * 60; if (s > t && s < to) to = s; }); return to; }
+  };
   function shift(change) { // keep what is in the middle of the map in the middle when a panel opens or shuts
     var a = clear(), whole = !sel && cam.k * GW < (a.r - a.l) * 1.15; change(); var b = clear();
     if (whole) world(); else { var c = goal || cam; goal = { x: c.x - ((b.l + b.r) - (a.l + a.r)) / 2 / c.k, y: c.y, k: c.k }; }
@@ -364,12 +392,12 @@
     var f = $("rframe"), open = document.body.classList.contains("replaying"), url = new URL(href, location.href);
     if (!f.src) f.src = url.href; else f.contentWindow.location.replace(url.href);
     $("rfull").href = url.href; if (open) return;
-    wasPlaying = S.play; playing(false); $("replay").inert = false; shift(function () { document.body.classList.add("replaying"); }); $("rclose").focus({ preventScroll: true });
+    wasPlaying = S.play; playing(false); $("replay").inert = false; shift(function () { document.body.classList.add("replaying"); }); showSync(); $("rclose").focus({ preventScroll: true });
   }
   function closeReplay() {
     if (!document.body.classList.contains("replaying")) return;
     $("rframe").contentWindow.postMessage("pause", location.origin); $("replay").inert = true;
-    shift(function () { document.body.classList.remove("replaying"); }); if (wasPlaying) playing(true); cv.focus({ preventScroll: true });
+    shift(function () { document.body.classList.remove("replaying", "apart"); }); if (wasPlaying) playing(true); cv.focus({ preventScroll: true });
   }
   function hhmm(h) { h = mod(h, 24); var m = Math.floor(h * 60 + .01); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
   function local(off) { return hhmm(S.t + off); }
@@ -381,18 +409,17 @@
     requestAnimationFrame(frame);
     if (!D || document.hidden || small.matches && ms - last < 30) return;
     var dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
-    if (S.play) {
+    if (S.play && !worldMap.together()) {
       var was = S.t, on = D.incidents.filter(live); S.slowed = false;
       var rate = on.reduce(function (v, i) { var m = (i.end - i.start) / HOLD; if (S.slow && m < v) { S.slowed = true; return m; } return v; }, S.speed);
       var to = S.t + dt * rate; // stop at the start of the next incident, or a short one could pass between two frames
       D.incidents.forEach(function (i) { if (i.start > S.t && i.start < to) to = i.start; });
       S.t = to < D.hours ? to : mod(to, D.hours); // mod rounds, and a start rounded down would never begin
-      on.forEach(function (i) { if (!live(i) && S.t >= was) over[i.world + i.id] = S.clock + 8; });
+      if (S.t >= was) ended(was);
     }
-    if (S.play || !still) S.clock += dt;
-    if (S.play) traffic(dt);
+    if (S.play) { S.clock += dt; traffic(dt); } // paused is paused: boats, planes and smoke too
     if (goal) { var f = still ? 1 : 1 - Math.pow(.002, dt), n = 0; ["x", "y", "k"].forEach(function (a) { cam[a] += (goal[a] - cam[a]) * f; n += Math.abs(goal[a] - cam[a]) / (a === "k" ? .05 : .05); }); if (n < 1) goal = null; }
-    draw(); if (ms - chromeAt > 200) { chromeAt = ms; chrome(); }
+    draw(); if (ms - chromeAt > (worldMap.together() ? 90 : 200)) { chromeAt = ms; chrome(); }
   }
   function draw() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = CSSV.space; g.fillRect(0, 0, vw, vh); drawGlobe();
@@ -478,7 +505,7 @@
   function text(e, s) { if (e && e.textContent !== s) e.textContent = s; }
   function chrome() {
     var h = Math.floor(S.t);
-    var ck = "<b>" + DAYS[Math.floor(S.t / 24)] + " " + hhmm(S.t) + "</b><span>UTC" + (S.slowed && S.play ? ", slowed" : "") + "</span>"; if ($("clock").innerHTML !== ck) $("clock").innerHTML = ck;
+    var ck = "<b>" + DAYS[Math.floor(S.t / 24)] + " " + hhmm(S.t) + "</b><span>UTC" + (!S.play ? ", paused" : S.slowed ? ", slowed" : "") + "</span>"; if ($("clock").innerHTML !== ck) $("clock").innerHTML = ck;
     if (document.activeElement !== $("seek") || S.play) $("seek").value = S.t;
     T.forEach(function (t) { var l = light(t.utc); text(t.el, local(t.utc) + " (" + zone(t.utc) + ")" + (l > .8 ? ", day" : l < .2 ? ", night" : mod(S.t + t.utc, 24) < 12 ? ", dawn" : ", dusk")); });
     document.querySelectorAll("[data-sum]").forEach(function (e) { var p = by[e.dataset.sum], v = D.sum[p.id][h]; text(e, p.customers[0].unit === "money" ? money(v) : count(v)); });
@@ -504,7 +531,10 @@
     panel(); document.querySelectorAll("#list [data-go]").forEach(function (b) { if (b.dataset.go === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
     if (sel && (move || small.matches)) look(sel.wx - sel.wy + (sel.w - sel.d) / 2, (sel.wx + sel.wy + sel.w) / 2 - sel.top / 2, Math.max(cam.k, move ? (small.matches ? 13 : 16) : cam.k));
   }
-  function outage(t, at) { S.t = t; over = {}; choose(at, true); }
+  function outage(t, at) {
+    var i = D.incidents.find(function (i) { return i.start === t && i.at === at; }); choose(at, true);
+    if (worldMap.together() && i && i.replay) openReplay("incidents.html#world=" + i.world + "&inc=" + i.id); else seekTo(t);
+  }
   function playing(p) { S.play = p; text($("play"), p ? "Pause" : "Play"); $("play").setAttribute("aria-label", p ? "Pause" : "Play"); }
 
   /* ---------- input ---------- */
@@ -522,8 +552,9 @@
     cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up); cv.addEventListener("pointerleave", function () { hover = null; });
     cv.addEventListener("wheel", function (e) { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * .0022), e.clientX, e.clientY); }, { passive: false });
     $("zin").onclick = function () { zoom(1.5); }; $("zout").onclick = function () { zoom(1 / 1.5); }; $("zfit").onclick = function () { choose(null); world(); };
-    $("play").onclick = function () { playing(!S.play); };
-    $("seek").oninput = function () { S.t = +this.value; over = {}; chrome(); };
+    $("play").onclick = press;
+    document.querySelectorAll("[data-sync]").forEach(function (b) { b.onclick = function () { setSync(b.dataset.sync === "1", $("rframe").contentWindow.replay && $("rframe").contentWindow.replay.on()); }; }); $("rejoin").onclick = function () { setSync(true, true); };
+    $("seek").oninput = function () { seekTo(+this.value); };
     $("speed").onchange = function () { S.speed = +this.value; };
     $("layers").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; var l = b.dataset.l; S[l] = !S[l]; b.setAttribute("aria-pressed", S[l]); };
     $("q").oninput = function () { query = this.value.trim().toLowerCase(); directory(); };
@@ -544,7 +575,7 @@
     document.addEventListener("keydown", function (e) {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $("about").open) return;
       var s = 60 / cam.k, k = e.key;
-      if (k === " " && e.target.tagName !== "BUTTON" && e.target.tagName !== "SUMMARY") { e.preventDefault(); playing(!S.play); } else if (k === "Escape") { if (sel || !document.body.classList.contains("replaying")) choose(null); else closeReplay(); } else if (k === "+" || k === "=") zoom(1.3); else if (k === "-") zoom(1 / 1.3);
+      if (k === " " && e.target.tagName !== "BUTTON" && e.target.tagName !== "SUMMARY") { e.preventDefault(); press(); } else if (k === "Escape") { if (sel || !document.body.classList.contains("replaying")) choose(null); else closeReplay(); } else if (k === "+" || k === "=") zoom(1.3); else if (k === "-") zoom(1 / 1.3);
       else if (e.target === cv || e.target === document.body) { if (k === "ArrowLeft") cam.x -= s; else if (k === "ArrowRight") cam.x += s; else if (k === "ArrowUp") cam.y -= s; else if (k === "ArrowDown") cam.y += s; }
     });
     addEventListener("resize", function () { size(); for (var id in flags) flags[id].h = 0; /* measure the banners again */ if (!sel) world(true); });
@@ -563,7 +594,7 @@
       e.preventDefault(); open(false); openReplay(a.getAttribute("href"));
     });
     // the reader may have moved to another incident since it opened
-    ["pointerdown", "focus", "click"].forEach(function (n) { $("rfull").addEventListener(n, function () { var here = $("rframe").contentWindow.here; if (here) this.href = here(); }); });
+    ["pointerdown", "focus", "click"].forEach(function (n) { $("rfull").addEventListener(n, function () { var r = $("rframe").contentWindow.replay; if (r) this.href = r.here(); }); });
     $("rclose").onclick = closeReplay; wide.addEventListener("change", function () { if (!wide.matches) closeReplay(); });
   }
 

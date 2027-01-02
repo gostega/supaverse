@@ -33,9 +33,16 @@ the public domain, rounded to a tenth of a degree (`web/land.json`).
 **Incidents.** A red banner hangs over the company whose system broke, with a
 link into the replay. Time slows so that each one lasts at least 30 seconds;
 the menu can turn that off. The incident itself is unchanged. On a screen 1200px
-or wider the replay slides in over the right half and the map pauses; on a
-narrower one the link opens the replay's own page. The replay gives every
-incident at least 40 seconds unless the reader picks a speed.
+or wider the replay slides in over the right half; on a narrower one the link
+opens the replay's own page. The replay gives every incident at least 40 seconds
+unless the reader picks a speed.
+
+**One clock or two.** Beside the map the replay starts synced: one clock, kept by
+the replay, so pausing, scrubbing or changing speed on either side does both.
+Other worlds' incidents slow it too, and quiet hours aren't skipped. "Map paused"
+takes them apart: the map stands still, every car and boat included, and the
+replay goes at its own pace. Syncing again brings the map to the replay's moment.
+Scrubbing the map past the end of that world's run takes them apart as well.
 
 **Themes** change the panels, labels and the page around the globe, never the
 globe, the buildings, the red banner or the replay. The default matches the

@@ -202,6 +202,9 @@
   }
 
   // ── time ──────────────────────────────────────────────────────────────────
+  // The world map, when this page is open beside it and they share a clock. This page keeps the time and tells the map.
+  function map() { try { return self !== top && parent.worldMap && parent.worldMap.together() ? parent.worldMap : null; } catch (e) { return null; } }
+  function tell() { var m = map(); if (m && W) m.follow(S.t, S.playing); }
   function active(t) { for (var i = 0; i < W.incs.length; i++) if (t >= W.incs[i].s && t < W.incs[i].e) return W.incs[i]; return null; }
   function focus() { return S.inc >= 0 ? W.incs[S.inc] : active(S.t); }
   function range() { if (S.inc < 0) return [0, W.end]; var i = W.incs[S.inc], m = Math.max(5, Math.round((i.e - i.s) * .15)); return [Math.max(0, i.s - m), Math.min(W.end, i.e + m)]; }
@@ -210,9 +213,9 @@
     var b = Math.floor(S.t / 60), v = 0; for (var h = 0; h < b; h++) v += i.hours[h];
     var lo = Math.max(i.s, b * 60), hi = Math.min(i.e, b * 60 + 60); return v + i.hours[b] * (S.t - lo) / (hi - lo);
   }
-  function moveTo(t) { S.t = Math.max(0, Math.min(W.end, t)); particles.length = sparks.length = 0; if (field) field.fill(0); settle(); draw(0); tick(); }
+  function moveTo(t) { S.t = Math.max(0, Math.min(W.end, t)); particles.length = sparks.length = 0; if (field) field.fill(0); settle(); draw(0); tick(); tell(); }
   function choose(i, play) {
-    S.inc = i; S.sel = null; if (i >= 0) S.t = range()[0]; setRange(); chrome(); moveTo(i >= 0 ? S.t : 0); setPlaying(play && !calm);
+    S.inc = i; S.sel = null; if (i >= 0) S.t = range()[0]; setRange(); chrome(); moveTo(i >= 0 || map() ? S.t : 0); setPlaying(play && !calm);
     if (calm && i >= 0) moveTo(W.incs[i].s + 1);
     save();
   }
@@ -225,13 +228,16 @@
   function shut() { try { return self !== top && parent.document.getElementById("replay") && !parent.document.body.classList.contains("replaying"); } catch (e) { return false; } }
   function setPlaying(on) {
     if (on && shut()) on = false;
-    if (on && S.t >= range()[1] - .5) moveTo(range()[0]);
-    S.playing = on; $("play").textContent = on ? "❚❚" : "▶"; $("play").setAttribute("aria-label", on ? "Pause" : "Play"); if (!on) save();
+    if (on && S.t >= range()[1] - .5) {
+      if (S.inc >= 0 && map() && S.t < W.end - .5) { S.inc = -1; setRange(); chrome(); } // the world goes on after an incident
+      else moveTo(range()[0]);
+    }
+    S.playing = on; $("play").textContent = on ? "❚❚" : "▶"; $("play").setAttribute("aria-label", on ? "Pause" : "Play"); if (!on) save(); tell();
   }
   // Minutes a second inside an incident: the reader's choice, or the fastest that still leaves 40 seconds to watch it.
   function pace(i) { i = i || W.incs[S.inc]; return S.rate.inc || [3, 2, 1].filter(function (m) { return (i.e - i.s) / m >= 40; })[0] || Math.min(.5, (i.e - i.s) / 40); }
   function setRange() {
-    var r = range(), s = $("seek"); s.min = r[0]; s.max = r[1]; $("speed").value = S.inc < 0 ? S.rate.run : pace(); if ($("speed").selectedIndex < 0) $("speed").value = "auto"; $("skipbox").hidden = S.inc >= 0;
+    var r = range(), s = $("seek"); s.min = r[0]; s.max = r[1]; $("speed").value = S.inc < 0 ? S.rate.run : pace(); if ($("speed").selectedIndex < 0) $("speed").value = "auto"; $("skipbox").hidden = S.inc >= 0 || !!map();
     var i = W.incs[S.inc], b = $("band"); b.hidden = !i; if (i) { b.style.left = (i.s - r[0]) / (r[1] - r[0]) * 100 + "%"; b.style.width = (i.e - i.s) / (r[1] - r[0]) * 100 + "%"; }
   }
   // Scrubbing the whole-run strip follows the playhead: into an incident, or out to the whole run.
@@ -573,7 +579,7 @@
   $("worlds").onclick = function (ev) { var b = ev.target.closest("button"); if (b) load(b.dataset.w); };
   $("views").onclick = function (ev) { var b = ev.target.closest("button"); if (b && W) setView(b.dataset.v); };
   $("lens").onclick = function (ev) { var b = ev.target.closest("button"); if (b && W) setLens(+b.dataset.l); };
-  $("incs").onclick = function (ev) { var b = ev.target.closest("button"); if (b) choose(+b.dataset.i, +b.dataset.i >= 0); };
+  $("incs").onclick = function (ev) { var b = ev.target.closest("button"); if (b) choose(+b.dataset.i, +b.dataset.i >= 0 || !!map() && S.playing); };
   $("play").onclick = function () { if (W) setPlaying(!S.playing); }; $("prev").onclick = function () { if (W) step(-1); }; $("next").onclick = function () { if (W) step(1); };
   $("seek").oninput = function () { moveTo(+this.value); setPlaying(false); };
   $("speed").onchange = function () { S.rate[S.inc < 0 ? "run" : "inc"] = +this.value || 0; };
@@ -597,14 +603,17 @@
     if (W && S.playing && !dragging) {
       // the whole run slows down inside an incident, or a half-hour outage would pass in half a second
       // the minutes either side of an incident pass faster than the incident does
-      var rate = S.inc < 0 ? active(S.t) ? Math.min(pace(active(S.t)), S.rate.run) : S.rate.run : active(S.t) ? pace() : Math.max(3, pace()), to = S.t + dt * rate, r = range();
+      var rate = S.inc < 0 ? active(S.t) ? Math.min(pace(active(S.t)), S.rate.run) : S.rate.run : active(S.t) ? pace() : Math.max(3, pace()), r = range(), m = map();
+      if (m && !(S.inc >= 0 && S.rate.inc)) rate = m.rate(S.t, W.d.world.name, rate);
+      var to = S.t + dt * rate;
       W.incs.forEach(function (i) { if (i.s > S.t && i.s < to) to = i.s; }); // or a short one could pass between two frames
+      if (m) to = m.next(S.t, to);
       S.t = to;
-      if (S.inc < 0 && $("skip").checked && !active(S.t)) {
+      if (!m && S.inc < 0 && $("skip").checked && !active(S.t)) {
         var next = W.incs.filter(function (i) { return i.s > S.t; })[0], was = W.incs.filter(function (i) { return i.e <= S.t; }).pop();
         if (next && next.s - 25 > S.t && (!was || S.t > was.e + 25)) S.t = next.s - 25;
       }
-      if (S.t >= r[1]) { S.t = r[1]; setPlaying(false); }
+      if (S.t >= r[1]) { S.t = r[1]; setPlaying(false); tick(); } else tell();
       var inc = active(S.t); owed += dt * P.dots / 240 * (8 + 30 * W.hour[Math.floor(S.t / 60)] / W.maxHour);
       while (owed > 1) { owed--; if (particles.length < P.dots) spawn(inc); }
       move(dt); sparks.forEach(function (s) { s.age += dt; }); sparks = sparks.filter(function (s) { return s.age < .5; });
@@ -643,8 +652,19 @@
     }
     follow(); addEventListener("hashchange", follow);
   }).catch(fail);
-  // for the map's "Open full page": what is on screen now, or what was asked for if that is still loading
-  window.here = function () { if (W && shown === asked) save(); return location.href; };
+  window.replay = { // for the map beside it
+    // "Open full page": what is on screen now, or what was asked for if that is still loading
+    here: function () { if (W && shown === asked) save(); return location.href; },
+    on: function () { return S.playing; },
+    play: function (on) { if (W) setPlaying(on); },
+    joined: function (on) { if (!W) return; setRange(); if (on && !S.playing) setPlaying(true); else tell(); },
+    // false when this world's run has ended by then
+    seek: function (t) {
+      if (!W) return true; if (t > W.end) return false; var r = range();
+      if (S.inc >= 0 && (t < r[0] || t > r[1])) { var a = active(t); S.inc = a ? W.incs.indexOf(a) : -1; S.sel = null; S.t = t; setRange(); chrome(); }
+      moveTo(t); return true;
+    }
+  };
   // beside the map: the map has its own title and links, and says when it is shut
   if (self !== top) { document.documentElement.classList.add("beside"); addEventListener("message", function (e) { if (e.origin === location.origin && e.data === "pause" && W) setPlaying(false); }); }
   requestAnimationFrame(frame);

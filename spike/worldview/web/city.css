@@ -137,6 +137,12 @@ body { background: var(--space); }
 .replaying #replay { transform: none; visibility: visible; transition-delay: 0s; box-shadow: -8px 0 40px #000a; }
 #replay header { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-bottom: 1px solid #22314a; font-family: "IBM Plex Sans", system-ui, sans-serif; } #replay header b { flex: 1; font: 700 20px/1 Rajdhani, sans-serif; }
 #replay header :is(a, button) { min-height: 40px; display: grid; place-items: center; padding: 0 14px; border: 1px solid #34486a; border-radius: 4px; background: none; color: #8fc9ff; font: 500 14px "IBM Plex Sans", system-ui, sans-serif; text-decoration: none; } #replay header :is(a, button):hover { background: #1b2b45; }
+#replay header b { white-space: nowrap; } @media (max-width: 1400px) { #replay header { padding-left: 12px; } #replay header b { font-size: 18px; } #replay header :is(a, button) { padding: 0 9px; } }
+#sync { display: flex; } #replay #sync button { border-radius: 4px 0 0 4px; } #replay #sync button + button { border-radius: 0 4px 4px 0; border-left: 0; } #replay #sync button[aria-pressed=true] { background: #8fc9ff; color: #07101c; font-weight: 600; }
+/* apart: the map stands still, and looks it */
+.replaying #speed { display: none; } #map { transition: filter .3s; } .apart #map { filter: saturate(.35) brightness(.7); }
+#held { display: none; position: fixed; z-index: 3; left: calc(25vw); bottom: 170px; transform: translateX(-50%); align-items: center; gap: 14px; padding: 8px 8px 8px 16px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 2px 14px var(--shade); white-space: nowrap; } .apart #held { display: flex; }
+#held button { min-height: 40px; padding: 0 16px; border: 0; border-radius: calc(var(--r) * .75); background: var(--blue); color: var(--on); font: 600 15px var(--sans); }
 #rframe { flex: 1; border: 0; width: 100%; }
 .replaying #top { max-width: calc(50vw - 2 * var(--gap)); } .replaying :is(#bar, #card) { right: calc(50vw + var(--gap)); }
 @media (max-width: 2100px) { .replaying #bar { flex-wrap: wrap; gap: 6px 10px; } .replaying #week { order: 3; flex: 1 0 100%; } .replaying #layers { margin-left: auto; } .replaying #zoom, .replaying #dir { bottom: 156px; } .replaying #card { max-height: calc(100% - 250px); } }

@@ -61,9 +61,12 @@
     <button data-l="cars" aria-pressed="true">Traffic</button><button data-l="pay" aria-pressed="true">Payments and requests</button><button data-l="goods" aria-pressed="true">Deliveries</button>
   </div>
 </footer>
+<div id="held"><span>Map paused. The replay is on its own.</span><button id="rejoin">Sync with replay</button></div>
 <dialog id="about" aria-labelledby="abouth"></dialog>
 <aside id="replay" aria-label="Incident replay" inert>
-  <header><b>Incident replay</b><a id="rfull" href="incidents.html">Open full page</a><button id="rclose">Close</button></header>
+  <header><b>Incident replay</b>
+    <div id="sync" role="group" aria-label="The world map, while the replay runs"><button data-sync="1" aria-pressed="true" title="One clock: pausing or moving either one does both">Synced with map</button><button data-sync="0" aria-pressed="false" title="The map stands still and the replay goes at its own pace">Map paused</button></div>
+    <a id="rfull" href="incidents.html">Open full page</a><button id="rclose">Close</button></header>
   <iframe id="rframe" title="Incident replay"></iframe>
 </aside>
 <script src="city.js"></script>
