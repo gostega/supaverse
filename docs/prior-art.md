@@ -201,7 +201,7 @@ Done at the kickoff:
 - **Test cards**: the design no longer speaks of a reserved range. Emulated
   issuers will mint Luhn-valid PANs from a configurable set of published
   sandbox BINs, with outcome encoded Stripe-style, and the mock issuer is the
-  only thing that will ever authorise them (DESIGN.md hazards).
+  only thing that will ever authorise them (docs/design.md hazards).
 
 Carried into the emulator design, not yet built (ADR 0006):
 

@@ -82,7 +82,7 @@ The scatter is binomial (mean z 0.2 and 0.0), so the generator's `p^(r+1)` is
 what real retries against a failing endpoint produce. These six runs were
 judged against the formula. That coincides with level 0 only because
 neither merchant has a failover; finding 5 is what that missed. The per-merchant
-retry residue in DESIGN.md (*First findings*) also shows up under
+retry residue in docs/design.md (*First findings*) also shows up under
 emulation: the platform that retries three times loses a third less than
 the retailer that retries twice. The first emulated result is a
 confirmation, which is what the oracle is for before it can be trusted to
@@ -139,7 +139,7 @@ modelled, m-0022 lands at 0.082 against 0.089 (z −0.7).
 - **The oracle comparison is level 1 against level 0's truth, per unit.**
   Never compare with a closed form one of the two engines also uses;
   only the per-unit truth can catch the engines disagreeing, which is what
-  DESIGN.md says the comparison is for.
+  docs/design.md says the comparison is for.
 - **The per-intent log is the truth contract at level 1.** `t` is the
   planned time and attributes the intent to an incident, as level 0 does.
   `sent` is when the first attempt left, and outcomes are `ok`, `failed`,

@@ -1,9 +1,13 @@
 # supaverse — the same verbs as the sibling repos.
-.PHONY: build test check bundles backtest vet worldview
+.PHONY: build run test check bundles backtest changelog vet worldview
 
 ## build: the CLI as ./supaverse
 build:
 	CGO_ENABLED=0 go build -o supaverse ./cmd/supaverse
+
+## run: the CLI from source, e.g. make run ARGS="check spec/worlds/toy-gateway.yaml"
+run:
+	@go run ./cmd/supaverse $(or $(ARGS),help)
 
 ## test: go vet and every test, including the check that bundles/ is current
 test: vet
@@ -30,3 +34,7 @@ backtest:
 ADDR ?= 127.0.0.1:8441
 worldview:
 	go run ./spike/worldview -addr $(ADDR)
+
+## changelog: print the unreleased entry assembled from the commit trailers
+changelog:
+	@~/.claude/skills/james-dev-conventions/helpers/changelog.sh

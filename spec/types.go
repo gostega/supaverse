@@ -10,7 +10,7 @@ package spec
 
 import "time"
 
-// Fidelity levels (DESIGN.md). Only Statistical is implemented today.
+// Fidelity levels (docs/design.md). Only Statistical is implemented today.
 const (
 	LevelStatistical   = 0
 	LevelTrafficSource = 1
@@ -32,7 +32,7 @@ type World struct {
 	// one (blast-radius: "declared once in config, never inferred").
 	Metric string `yaml:"metric" json:"metric,omitempty"`
 	// Observer is the party from whose viewpoint bundles are exported; Depth
-	// is how many relationship hops count as "customers" (DESIGN.md).
+	// is how many relationship hops count as "customers" (docs/design.md).
 	Observer string   `yaml:"observer" json:"observer"`
 	Depth    int      `yaml:"depth" json:"depth"`
 	Fidelity Fidelity `yaml:"fidelity" json:"fidelity"`
@@ -94,7 +94,7 @@ type LogNormal struct {
 	Sigma  float64 `yaml:"sigma" json:"sigma"`
 }
 
-// Persona is parameterised behaviour, never prose (DESIGN.md). Everything
+// Persona is parameterised behaviour, never prose (docs/design.md). Everything
 // the generator needs to turn a party into volume and retry behaviour.
 type Persona struct {
 	Title string `yaml:"title" json:"title,omitempty"`
@@ -234,7 +234,7 @@ type Population struct {
 	Products   []ProductTake `yaml:"products" json:"products"`
 	Personas   []Weighted    `yaml:"personas" json:"personas"`
 	// Fallback is the contract's answer to "what does the customer do when
-	// the provider fails" (DESIGN.md open question: contract carries the
+	// the provider fails" (docs/design.md open question: contract carries the
 	// structure, persona carries the rates). Each rule is drawn independently
 	// per party with its probability; at most one applies.
 	Fallback []Fallback `yaml:"fallback" json:"fallback"`

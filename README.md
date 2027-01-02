@@ -62,5 +62,5 @@ make backtest          # with ../blast-radius checked out: its harness over the 
 The emulator (fidelity levels 1–4), the proxy and the mock systems. ADR 0006
 records how prior art says to build them.
 
-Start with `DESIGN.md`, then `docs/adr/`, `docs/prior-art.md` and
+Start with `docs/design.md`, then `docs/adr/`, `docs/prior-art.md` and
 `docs/bundle.md`. `AGENTS.md` is the agent handoff.
