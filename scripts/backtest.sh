@@ -9,7 +9,7 @@
 #   scripts/backtest.sh [bundle-dir]
 #
 # The harness exits 0 on pass, 1 on fail, 2 when it cannot run. A fail is a
-# finding about the estimator (DESIGN.md, First findings) and is reported,
+# finding about the estimator (docs/design.md, First findings) and is reported,
 # not an error. Only a run that printed its verdict counts as a fail: an
 # uncaught Python exception also exits 1, and that is an error here, as is
 # exit 2. --dry-run keeps the harness from writing backtest_result.json into
