@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Supaverse world map</title>
+<meta name="claude:search" content="An explorable city-builder style map of an invented world: four island towns in different time zones, with every shop, office and payment company as a building you can open for its address, products, suppliers and trade. Cars, deliveries and payments move through a simulated week with day and night. Also known as an isometric city map, company directory or world simulator. Links to an incident replay.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="city.css">
+</head>
+<body>
+<canvas id="map" tabindex="0" aria-label="Map of the world. Drag to move, scroll or pinch to zoom, choose a building to read about it. The same companies are in the directory."></canvas>
+
+<header id="top">
+  <h1>Supaverse</h1>
+  <nav id="towns" aria-label="Towns"></nav>
+  <button id="ovbtn">Overview</button>
+  <button id="dirbtn" aria-expanded="false" aria-controls="dir">Directory</button>
+</header>
+
+<aside id="dir" aria-label="Directory">
+  <input id="q" type="search" placeholder="Find a company, street or product" aria-label="Find a company, street or product" autocomplete="off">
+  <div id="groups" role="group" aria-label="Show one kind of business"></div>
+  <div id="list"></div>
+</aside>
+
+<aside id="card" aria-live="off" aria-label="Details"></aside>
+
+<div id="zoom" role="group" aria-label="Zoom">
+  <button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="zfit" aria-label="Show the whole world">All</button>
+</div>
+
+<footer id="bar">
+  <button id="play" aria-label="Pause">Pause</button>
+  <output id="clock"></output>
+  <div id="week"><div id="marks"></div><input id="seek" type="range" min="0" max="167.98" step="0.05" aria-label="Time in the week"></div>
+  <select id="speed" aria-label="How fast time passes">
+    <option value="0.0667">4 min a second</option><option value="0.25" selected>15 min a second</option><option value="1">1 hour a second</option><option value="3">3 hours a second</option>
+  </select>
+  <div id="layers" role="group" aria-label="What moves on the map">
+    <button data-l="cars" aria-pressed="true">Traffic</button><button data-l="pay" aria-pressed="true">Payments and requests</button><button data-l="goods" aria-pressed="true">Deliveries</button>
+  </div>
+</footer>
+<dialog id="about" aria-labelledby="abouth"></dialog>
+<script src="city.js"></script>
+</body>
+</html>
