@@ -70,7 +70,7 @@
   }
 
   /* ---------- the world ---------- */
-  function busy(c) { if (!c.volume) return c.group === "provider" ? 1 : .6; return c.volume[Math.floor(S.t)] / c.mean; }
+  function busy(c) { if (!c.volume) return c.group === "provider" ? 1 : .6; return c.mean ? c.volume[Math.floor(S.t)] / c.mean : 0; }
   function shown(c) { return (!filter || c.group === filter) && (!query || c.find.indexOf(query) >= 0); }
   function building(c, l) {
     var narrow = sel ? !related[c.id] : (filter || query) && !shown(c), col = narrow ? "#a9b6bd" : GROUP[c.group][1], wall = narrow ? "#cfd6d9" : c.wall, m = c.size === 1 ? .22 : .4;
@@ -346,7 +346,7 @@
       if (c.systems) h += "<h3>Systems it runs</h3><p>" + c.systems.map(esc).join(", ") + "</p>";
       var mine = incs(function (i) { return i.at === c.id; }); if (mine) h += "<h3>Outages this week</h3><ul>" + mine + "</ul>";
       if (D.incidents.some(function (i) { return i.at === c.id && i.replay; })) h += "<p><a href='incidents.html#world=" + esc(c.world) + "'>Open the incident replay</a></p>";
-      h += "<p class=note>" + (c.persona ? "From the world: " + esc(c.persona.toLowerCase()) + ", its trade and who it runs on. Made up for this map: name, address, products and suppliers." : "From the world: its name, systems and outages. Made up for this map: the address.") + "</p>";
+      h += "<p class=note>" + (c.persona ? "From the world: " + esc(c.persona.toLowerCase()) + ", its hourly volume and who it runs on. Made up for this map: line of business, name, address, products and suppliers." : "From the world: its name, systems and outages. Made up for this map: the address.") + "</p>";
     }
     $("card").innerHTML = h; $("card").scrollTop = 0; chrome();
   }
@@ -402,11 +402,11 @@
     $("speed").onchange = function () { S.speed = +this.value; };
     $("layers").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; var l = b.dataset.l; S[l] = !S[l]; b.setAttribute("aria-pressed", S[l]); };
     $("q").oninput = function () { query = this.value.trim().toLowerCase(); directory(); };
-    $("groups").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; filter = filter === b.dataset.g ? "" : b.dataset.g; this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.g === filter); }); directory(); if (sel && filter) choose(null); };
+    $("groups").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; filter = filter === b.dataset.g ? "" : b.dataset.g; this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.g === filter); }); directory(); if (sel && filter) { var open = document.body.classList.contains("dir"); choose(null); document.body.classList.toggle("dir", open); $("dirbtn").setAttribute("aria-expanded", String(open)); } };
     $("ovbtn").onclick = function () { var w = !document.body.classList.contains("world"); choose(null); document.body.classList.toggle("world", w); };
     // marks can sit closer together than a fingertip: take the nearest one
     $("marks").onclick = function (e) {
-      if (!e.detail) return; // the keyboard has already chosen a mark
+      if (!e.detail || !D.incidents.length) return; // the keyboard has already chosen a mark
       e.stopPropagation(); var r = this.getBoundingClientRect(), h = (e.clientX - r.left) / r.width * D.hours, best = D.incidents.reduce(function (a, b) { return Math.abs(b.start - h) < Math.abs(a.start - h) ? b : a; });
       if (Math.abs(best.start - h) / D.hours * r.width < 24) outage(best.start, best.at);
     };
@@ -432,7 +432,7 @@
     $("towns").innerHTML = T.map(function (t) { return "<button data-town=" + t.i + "><b>" + esc(t.name) + "</b><span></span></button>"; }).join(""); T.forEach(function (t) { t.el = $("towns").children[t.i].lastChild; });
     $("groups").innerHTML = Object.keys(GROUP).map(function (k) { return "<button data-g=" + k + " aria-pressed=false><i class=dot style='--c:" + GROUP[k][1] + "'></i>" + GROUP[k][0] + "</button>"; }).join("");
     $("marks").innerHTML = DAYS.map(function (n, i) { return "<span style='left:" + i / 7 * 100 + "%'>" + n + "</span>"; }).join("") + D.incidents.map(function (i) { var s = i.title + ", " + by[i.at].name + ", " + when(i.start); return "<button data-t=" + i.start + " data-at='" + esc(i.at) + "' style='left:" + i.start / D.hours * 100 + "%' title='" + esc(s) + "' aria-label='" + esc(s) + "'></button>"; }).join("");
-    $("about").innerHTML = "<h2 id=abouth>What is real here, and what is made up?</h2><p>Nothing here is a real company. “The world” is what supaverse generates and tests against; the rest was made up, from the same seed, to draw this map.</p><p><b>From the world:</b> each organisation’s kind and size, its time zone, its trade every hour, its average sale, who it runs on, its fallback, the infrastructure companies’ systems, and the outages.</p><p><b>Made up for the map:</b> town and street names, addresses, generated companies’ names, owners and products, and who buys supplies from whom. An outage does not travel along a supply link.</p><p><b>Several worlds, one week.</b> The example worlds start on different Mondays. They are lined up by weekday, and each is carried on to Sunday by the same generator. Trade figures are what was attempted, before outages. “$” stands for the world’s currency, which it does not name.</p><p><b>Movement is for the eye.</b> Traffic follows how busy each company is against its own average; one car is not one sale.</p><button id=bye>Close</button>";
+    $("about").innerHTML = "<h2 id=abouth>What is real here, and what is made up?</h2><p>Nothing here is a real company. “The world” is what supaverse generates and tests against; the rest was made up, from the same seed, to draw this map.</p><p><b>From the world:</b> each organisation’s kind and size, its time zone, its volume every hour, its average sale, who it runs on, its fallback, the infrastructure companies’ systems, and the outages.</p><p><b>Made up for the map:</b> town and street names, addresses, generated companies’ lines of business, names, owners and products, and who buys supplies from whom. An outage does not travel along a supply link.</p><p><b>Several worlds, one week.</b> The example worlds start on different Mondays. They are lined up by weekday, and each is carried on to Sunday by the same generator. Trade figures are what was attempted, before outages. “$” stands for the world’s currency, which it does not name.</p><p><b>Movement is for the eye.</b> Traffic follows how busy each company is against its own average; one car is not one sale.</p><button id=bye>Close</button>";
     size(); wire(); directory(); panel(); playing(S.play); fit(T, true); if (small.matches) fit([T[T.length - 1]], true);
     for (var i = 0; i < 400; i++) traffic(.1);
     requestAnimationFrame(frame);

@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gostega/supaverse/gen"
@@ -122,6 +125,94 @@ func TestBuildingsDoNotOverlap(t *testing.T) {
 			if a.Town == b.Town && a.X < b.X+b.W-.01 && b.X < a.X+a.W-.01 && a.Y < b.Y+b.D-.01 && b.Y < a.Y+a.D-.01 {
 				t.Errorf("%s and %s overlap", a.ID, b.ID)
 			}
+		}
+	}
+}
+
+// Worlds passed with -specs can be larger or emptier than the examples.
+func TestAnUnusualWorldStillDraws(t *testing.T) {
+	load := func(name string) *spec.World {
+		w, err := spec.Load("../../spec/worlds/" + name + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	draw := func(w *spec.World) cityFile {
+		t.Helper()
+		b, err := drawCity([]*spec.World{w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), `"incidents":null`) {
+			t.Error("incidents is null; the page needs a list")
+		}
+		var c cityFile
+		if err := json.Unmarshal(b, &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	big := load("tenancy-saas") // more companies than made-up words, more blocks than street names
+	big.Populations[0].Count = 1500
+	names, addrs := map[string]bool{}, map[string]bool{}
+	for _, x := range draw(big).Companies {
+		if names[x.Name] || addrs[x.Address] {
+			t.Errorf("name %q or address %q is used twice", x.Name, x.Address)
+		}
+		names[x.Name], addrs[x.Address] = true, true
+	}
+
+	none := load("tenancy-saas") // some customers that take nothing, and no incidents
+	for i := range none.Populations[0].Products {
+		none.Populations[0].Products[i].Probability = 0.5
+	}
+	none.Incidents, none.Degradations = nil, nil
+	for _, x := range draw(none).Companies {
+		if x.Persona != "" && len(x.Volume) != cityHours {
+			t.Errorf("%s has %d hours of volume, want %d", x.ID, len(x.Volume), cityHours)
+		}
+	}
+	b, err := dump(none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{`"incidents":null`, `"degradations":null`, `"Products":null`} {
+		if strings.Contains(string(b), k) {
+			t.Errorf("the replay file has %s; the page needs a list", k)
+		}
+	}
+
+	// the order products are listed in does not change what volume means
+	a, r := load("toy-gateway"), load("toy-gateway")
+	ps := r.Populations[0].Products
+	ps[0], ps[1] = ps[1], ps[0]
+	want := map[string]int64{}
+	for _, x := range draw(a).Companies {
+		if x.Persona != "" {
+			want[x.ID] = x.Volume[0]
+		}
+	}
+	for _, x := range draw(r).Companies {
+		if w := want[x.ID]; x.Persona != "" && w > 0 && x.Volume[0] < w/100 {
+			t.Errorf("%s: first hour is %d, was %d before reordering products", x.ID, x.Volume[0], w)
+		}
+	}
+}
+
+func TestAWorldCannotTakeThePagesOwnFileNames(t *testing.T) {
+	b, err := os.ReadFile("../../spec/worlds/tenancy-saas.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"city", "index"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "w.yaml"), []byte(strings.Replace(string(b), "name: tenancy-saas", "name: "+n, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := build(dir); err == nil || !strings.Contains(err.Error(), "cannot be called") {
+			t.Errorf("a world named %s: got error %v", n, err)
 		}
 	}
 }

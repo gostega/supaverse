@@ -72,7 +72,7 @@
   // ── map layout, in real pixels so text never scales ───────────────────────
   // "main" runs customers → suppliers (rightwards, or downwards on a phone); "cross" is the other axis.
   function layout() {
-    var box = $("map"), w = box.clientWidth, tall = w < 720, d = W.d, i;
+    var box = $("map"), w = box.clientWidth, tall = w < 720, d = W.d, i; document.querySelector(".stage").classList.toggle("tall", tall);
     var out = {}, depth = {}, own = d.systems.filter(function (s) { return !s.Boundary; }), sup = d.systems.filter(function (s) { return s.Boundary; });
     d.edges.forEach(function (e) { (out[e.On] = out[e.On] || []).push(e.From); });
     function deep(id, seen) {
@@ -211,10 +211,10 @@
   function moveTo(t) { S.t = Math.max(0, Math.min(W.end, t)); particles.length = sparks.length = 0; if (field) field.fill(0); settle(); draw(0); tick(); }
   function choose(i, play) {
     S.inc = i; S.sel = null; if (i >= 0) S.t = range()[0]; setRange(); chrome(); moveTo(i >= 0 ? S.t : 0); setPlaying(play && !calm);
-    if (calm && i >= 0) moveTo(W.incs[i].s + 1);
+    if (calm && i >= 0) { moveTo(W.incs[i].s + 1); save(); }
   }
   function step(dir) {
-    var i = S.inc;
+    var i = S.inc; if (!W.incs.length) return;
     if (i < 0) { for (i = dir > 0 ? 0 : W.incs.length - 1; W.incs[i] && (dir > 0 ? W.incs[i].s <= S.t : W.incs[i].e >= S.t);) i += dir; } else i += dir;
     choose((i + W.incs.length) % W.incs.length, true);
   }
@@ -566,7 +566,7 @@
   $("lens").onclick = function (ev) { var b = ev.target.closest("button"); if (b && W) setLens(+b.dataset.l); };
   $("incs").onclick = function (ev) { var b = ev.target.closest("button"); if (b) choose(+b.dataset.i, +b.dataset.i >= 0); };
   $("play").onclick = function () { if (W) setPlaying(!S.playing); }; $("prev").onclick = function () { if (W) step(-1); }; $("next").onclick = function () { if (W) step(1); };
-  $("seek").oninput = function () { setPlaying(false); moveTo(+this.value); };
+  $("seek").oninput = function () { moveTo(+this.value); setPlaying(false); };
   $("speed").onchange = function () { S.rate[S.inc < 0 ? "run" : "inc"] = +this.value; };
   $("help").onclick = function () {
     var d = W && W.d.world; $("about").innerHTML = "<h2 id=abt>How to read this</h2><p>This replays failures in an invented company. Its customers send requests in on one side. Systems they depend on pass work along, out to suppliers at the far end. When one breaks, you see what fails and who loses.</p><p><strong>What really happened</strong> is the truth, which a real company never has in full. <strong class=v>What the records say</strong> is what the company itself has on file: its map of which systems need which, what it thinks each failure costs, and its incident log. Like real paperwork, some of it is missing or wrong. The “map says” figures follow the company's own map literally; they are not a blast-radius estimate.</p><p>Moving dots are samples to show the flow. Every number comes from the run.</p><dl><dt><kbd>space</kbd></dt><dd>play or pause</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>one minute; with shift, ten</dd><dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>next or previous incident</dd><dt><kbd>T</kbd> <kbd>B</kbd></dt><dd>what really happened, what the records say</dd><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>traffic, ironbow</dd><dt><kbd>U</kbd></dt><dd>tune the picture</dd><dt><kbd>esc</kbd></dt><dd>clear the selection</dd></dl>" + (d ? "<p class=muted>Computed by supaverse " + esc(d.version) + ", world " + esc(d.name) + ", seed " + d.seed + ". A replay, not a live feed.</p>" : "") + "<button class=close>Close</button>";
@@ -576,7 +576,7 @@
     var g = e.target.tagName; if (!W || $("about").open || g === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return; var k = e.key.toLowerCase();
     if (tuneEl.contains(e.target)) { if (k === "escape") $("tuneclose").onclick(); if (k === "escape" || k !== "u" || g === "TEXTAREA") return; }
     if (k === " ") { if (g === "BUTTON" || e.target.type === "checkbox") return; e.preventDefault(); setPlaying(!S.playing); }
-    else if (k === "arrowleft" || k === "arrowright") { e.preventDefault(); var r = range(); setPlaying(false); moveTo(Math.max(r[0], Math.min(r[1], S.t + (k === "arrowleft" ? -1 : 1) * (e.shiftKey ? 10 : 1)))); }
+    else if (k === "arrowleft" || k === "arrowright") { e.preventDefault(); var r = range(); moveTo(Math.max(r[0], Math.min(r[1], S.t + (k === "arrowleft" ? -1 : 1) * (e.shiftKey ? 10 : 1)))); setPlaying(false); }
     else if (k === "n") step(1); else if (k === "p") step(-1); else if (k === "t") setView("truth"); else if (k === "b") setView("belief"); else if (k === "1") setLens(0); else if (k === "2") setLens(1); else if (k === "u") openTune(tuneEl.hidden); else if (k === "escape") select(null);
   });
   var rz, lastW = 0, lastH = 0;
@@ -601,17 +601,20 @@
     requestAnimationFrame(frame);
   }
 
+  var asked = 0;   // a slow world must not replace one chosen after it
   function load(id, want) {
-    var go = function (d) {
+    var mine = ++asked, go = function (d) {
+      $("prev").disabled = $("next").disabled = !d.incidents.length;
       W = derive(d); S.sel = null; sideKey = ""; S.playing = false; $("play").textContent = "▶"; $("play").setAttribute("aria-label", "Play"); S.inc = -1; S.t = 0; build(); lastW = $("map").clientWidth; lastH = $("map").clientHeight;
       if (want && want.inc) {
         S.view = want.view === "belief" ? "belief" : "truth"; S.inc = W.incs.findIndex(function (i) { return i.id === want.inc; }); setRange(); chrome(); var r = range(); return moveTo(Math.max(r[0], Math.min(r[1], +want.t || 0)));
       }
       // open on the first incident a soft dependency causes: the case where their map and the truth differ most
+      if (!W.incs.length) return choose(-1, false);
       choose(Math.max(0, W.incs.findIndex(function (i) { return i.x.Mechanism === "partial"; })), true);
     };
     if (cache[id]) return go(cache[id]);
-    get("data/" + id + ".json").then(function (d) { cache[id] = d; go(d); }).catch(fail);
+    get("data/" + id + ".json").then(function (d) { cache[id] = d; if (mine === asked) go(d); }).catch(function (e) { if (mine === asked) fail(e); });
   }
   function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u + ": HTTP " + r.status); return r.json(); }); }
   function fail(e) { $("caption").innerHTML = "<div class=err>Could not load the world: " + esc(e.message) + "</div>"; }

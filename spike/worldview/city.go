@@ -110,24 +110,32 @@ func dumpCity(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var cos []*company
-	var incs []cityIncident
-	var seed uint64
+	var worlds []*spec.World
 	for _, p := range paths {
 		w, err := spec.Load(p)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
+		worlds = append(worlds, w)
+	}
+	if len(worlds) == 0 {
+		return nil, fmt.Errorf("no worlds in %s; run from the repository root or pass -specs", dir)
+	}
+	return drawCity(worlds)
+}
+
+func drawCity(worlds []*spec.World) ([]byte, error) {
+	var cos []*company
+	incs := []cityIncident{}
+	var seed uint64
+	for _, w := range worlds {
 		seed ^= w.Seed
 		c, i, err := cityWorld(w)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
+			return nil, fmt.Errorf("%s: %w", w.Name, err)
 		}
 		cos = append(cos, c...)
 		incs = append(incs, i...)
-	}
-	if len(cos) == 0 {
-		return nil, fmt.Errorf("no worlds in %s; run from the repository root or pass -specs", dir)
 	}
 	nameAll(seed, cos)
 	towns := settle(seed, cos)
@@ -196,18 +204,25 @@ func cityWorld(w *spec.World) ([]*company, []cityIncident, error) {
 		per := w.Personas[u.Persona]
 		c := &company{ID: cid(u.ID), World: w.Name, Party: u.ID, Persona: per.Title, offset: per.UTCOffsetHours,
 			Provider: cid(u.Provider), Retries: per.Retries, Unit: "requests"}
+		// Volume is in the world's own metric, so a product counted in
+		// another one is listed but not added in. A customer that takes
+		// nothing has a week of zeros.
+		c.Volume = make([]int64, cityHours)
 		for _, pid := range u.Products {
 			for _, pr := range w.Party(u.Provider).Products {
-				if pr.ID == pid {
-					c.Takes = append(c.Takes, pr.Name)
+				if pr.ID != pid {
+					continue
+				}
+				c.Takes = append(c.Takes, pr.Name)
+				if pr.Metric == w.Metric {
+					for h, v := range u.Volume[pid] {
+						c.Volume[h] += int64(math.Round(v))
+					}
 				}
 			}
 		}
 		if u.Fallback != nil {
 			c.Keeps = u.Fallback.Keeps
-		}
-		for _, v := range u.Volume[u.Products[0]] {
-			c.Volume = append(c.Volume, int64(math.Round(v)))
 		}
 		if strings.Contains(w.Metric, "value") {
 			c.Unit, c.Ticket = "money", math.Round(u.Ticket)
@@ -261,7 +276,8 @@ func cityWorld(w *spec.World) ([]*company, []cityIncident, error) {
 func pick(s *gen.Stream, xs []string) string { return xs[int(s.Float64()*float64(len(xs)))] }
 
 // nameAll fills each generated company's "%s Bakery" with a made-up word and
-// gives it an owner. A word is used once on the whole map.
+// gives it an owner. A word is used once on the whole map; when the made-up
+// words run short, a number keeps them apart.
 func nameAll(seed uint64, cos []*company) {
 	used := map[string]bool{}
 	for _, c := range cos {
@@ -269,9 +285,12 @@ func nameAll(seed uint64, cos []*company) {
 			continue
 		}
 		s := gen.NewStream(seed, c.ID, "city:name")
-		word := ""
-		for word == "" || used[word] {
+		word := pick(s, nameHead) + pick(s, nameTail)
+		for try := 0; used[word] && try < 200; try++ {
 			word = pick(s, nameHead) + pick(s, nameTail)
+		}
+		for base, n := word, 2; used[word]; n++ {
+			word = fmt.Sprintf("%s %d", base, n)
 		}
 		used[word] = true
 		c.Name = fmt.Sprintf(c.Name, word)
@@ -317,6 +336,9 @@ func settle(seed uint64, cos []*company) []town {
 		t := town{Name: townName(off), Offset: off, N: n}
 		t.X, t.Y = townSpot(ti, len(offs))
 		names := append([]string(nil), streetNames...)
+		for i := 0; len(names) < n+1; i++ { // a town too big for the list: Ropewalk 2
+			names = append(names, fmt.Sprintf("%s %d", streetNames[i%len(streetNames)], i/len(streetNames)+2))
+		}
 		for i := 0; i < n+1; i++ {
 			j := i + int(s.Float64()*float64(len(names)-i))
 			names[i], names[j] = names[j], names[i]

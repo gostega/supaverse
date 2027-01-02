@@ -68,6 +68,9 @@ func dumpAll(dir string) (map[string][]byte, error) {
 		if len(w.Populations) == 0 {
 			continue
 		}
+		if w.Name == "city" || w.Name == "index" {
+			return nil, fmt.Errorf("%s: a world cannot be called %q here: data/%s.json is the page's own file", p, w.Name, w.Name)
+		}
 		b, err := dump(w)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
@@ -109,8 +112,8 @@ func dump(w *spec.World) ([]byte, error) {
 	}
 	id := func(ref string) string { return export.ServiceID(w.Observer, ref) }
 
-	var systems []sysRow
-	var edges []edgeRow
+	systems := []sysRow{}
+	edges := []edgeRow{}
 	keyF, obsF, obsP := map[string]*float64{}, map[string]*float64{}, map[string]bool{}
 	for _, d := range regs.Dependencies {
 		keyF[export.EdgeID(d)] = d.ImpactFactor
@@ -143,9 +146,9 @@ func dump(w *spec.World) ([]byte, error) {
 			prov[u.ExposureUnitID] = true
 		}
 	}
-	var units []unitRow
+	units := []unitRow{}
 	for _, u := range run.Units {
-		x := unitRow{ID: u.ID, Persona: u.Persona, Retries: w.Personas[u.Persona].Retries, Products: u.Products, Vol: map[string][]float64{}, Provisioned: prov[u.ID]}
+		x := unitRow{ID: u.ID, Persona: u.Persona, Retries: w.Personas[u.Persona].Retries, Products: append([]string{}, u.Products...), Vol: map[string][]float64{}, Provisioned: prov[u.ID]}
 		if u.Fallback != nil {
 			x.Keeps = u.Fallback.Keeps
 		}
@@ -159,7 +162,7 @@ func dump(w *spec.World) ([]byte, error) {
 	for i, t := range run.Buckets {
 		bucket[t] = i
 	}
-	var out []incRow
+	out := []incRow{}
 	for i, si := range w.Incidents {
 		x := incRow{ID: si.ID, Title: si.Title, Kind: si.Fault.Kind, Target: id(si.Fault.Target), Severity: si.Fault.Severity, Mechanism: mech[si.ID],
 			Start: incs[i].Window.Start, End: incs[i].Window.End, ObsStart: obsIncs[i].Window.Start, ObsEnd: obsIncs[i].Window.End,
@@ -205,9 +208,12 @@ func dump(w *spec.World) ([]byte, error) {
 	}
 
 	obs := w.Party(w.Observer)
-	var prods []prodRow
+	prods := []prodRow{}
 	for _, pr := range obs.Products {
 		prods = append(prods, prodRow{pr.ID, pr.Name, id(pr.Entry), pr.Metric})
+	}
+	if applied == nil { // the page maps over this, so never null
+		applied = []export.Applied{}
 	}
 	personas := map[string]any{}
 	for n, p := range w.Personas {
