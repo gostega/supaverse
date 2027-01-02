@@ -77,13 +77,22 @@ data is the same. The page was rebuilt around what was hard to use:
 | Labels overlapped at the system that was failing | Each system is a card holding its own name and state; lines route between cards |
 | On a phone the whole map shrank to about 3px text | The map is laid out in real pixels and runs top to bottom on a phone |
 | The incident list vanished while an incident played | Incidents stay across the top, in the order they happened, with the share lost |
-| "What they wrote down" recoloured lines and left the reader to work out the difference | Each incident says when they logged it, what their map implies was lost, and why it differs from the truth |
+| The records view recoloured lines and left the reader to work out the difference | Each incident says when the company logged it, what its map implies was lost, and why it differs from the truth |
 | One 48-hour timeline, where a 45-minute incident is a sliver | A scrubber for the chosen incident above a strip for the whole run; playback stops at the end of the incident |
-| Amber meant both "partly failing" and "their version" | Violet is only ever what they wrote down |
+| Amber meant both "partly failing" and "their version" | Violet is only ever what the company's own records say |
 | Mouse only for systems and customers, hover only for numbers | Systems and customer groups are buttons, and what a system, line or customer says on hover is also in the details panel (the strip's hourly numbers are still hover only) |
 
 Kept: the dark palette and typefaces, Ironbow, the retrying particles, the
 heat strip, and the keys (the arrows now move one minute, ten with shift).
+
+### Tuning the picture
+
+**Tune** (or `U`) opens sliders that change the picture as it plays: pixel size,
+colour steps, sensitivity, spread, cooling, grain, bloom and opacity for
+Ironbow, and the moving dots for both views. Presets are a starting point,
+"Original" being the first 6 px version. Values stay in that browser. **Copy
+values** gives them as JSON, and the ones worth keeping become the defaults in
+`TUNE` (`web/incidents.js`). None of it changes a number on the page.
 
 ### Two numbers to read with care
 

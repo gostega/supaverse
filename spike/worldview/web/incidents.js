@@ -195,7 +195,7 @@
     size(); painted = ""; particles.length = sparks.length = 0;
   }
   function edgeWords(e) {
-    if (S.view === "belief") return e.missing ? "<span class=v>not on their map</span>" : e.unknown ? "<span class=v>never measured, so it reads as total loss</span>" : "<span class=v>recorded: " + pct(e.Obs) + " lost when it is down</span>";
+    if (S.view === "belief") return e.missing ? "<span class=v>not on the company's map</span>" : e.unknown ? "<span class=v>never measured, so it reads as total loss</span>" : "<span class=v>recorded: " + pct(e.Obs) + " lost when it is down</span>";
     return e.Loss < 1 ? pct(e.Loss) + " of requests fail when it is down" : "every request fails when it is down";
   }
 
@@ -267,20 +267,57 @@
     p.fate = p.u.keeps && Math.random() < p.u.keeps ? "saved" : "lost"; p.fade = 1.1; p.x = p.u.x; p.y = p.u.y;
   }
 
+  // ── what the Tune panel changes ───────────────────────────────────────────
+  // key: [label, min, max, step, the value the page ships with, lens it belongs to (null: both)]
+  var TUNE = {
+    dots: ["moving dots", 0, 600, 20, 240, null],
+    dot: ["dot size (px)", 1, 6, .2, 2.8, null],
+    pixel: ["pixel size (px)", 1, 10, 1, 2, 1],
+    levels: ["colour steps", 6, 64, 1, 10, 1],
+    gain: ["sensitivity", .2, 2.5, .05, .8, 1],
+    spread: ["heat spread", .4, 2.5, .05, 1, 1],
+    cool: ["cooling time (s)", 1, 30, .5, 5.5, 1],
+    grain: ["sensor grain", 0, .2, .005, .02, 1],
+    bloom: ["bloom", 0, 1, .05, 0, 1],
+    opacity: ["opacity", .2, 1, .02, .92, 1]
+  };
+  var PRESETS = [
+    ["Default", "what the page ships with", {}],
+    ["Original", "the first version: coarse 6 px pixels", { pixel: 6 }],
+    ["Finest", "one-pixel heat with a smooth colour ramp", { pixel: 1, levels: 64, grain: .01 }],
+    ["Clinical", "small pixels, no grain", { pixel: 2, levels: 64, grain: 0 }],
+    ["Analogue", "an old sensor: coarse, grainy, glowing", { pixel: 5, levels: 10, grain: .12, bloom: .6 }]
+  ];
+  var P = {}; Object.keys(TUNE).forEach(function (k) { P[k] = TUNE[k][4]; });
+  try { var kept = JSON.parse(localStorage.getItem("worldview.tune") || "{}"); Object.keys(TUNE).forEach(function (k) { var v = kept[k]; if (typeof v === "number" && v >= TUNE[k][1] && v <= TUNE[k][2]) P[k] = v; }); } catch (e) {}
+
   // ── ironbow: a heat field that failures warm and that cools slowly ────────
-  var CELL = 6, GW = 0, GH = 0, field = null, off = document.createElement("canvas"), offx, img, fx = $("fx"), ctx = fx.getContext("2d");
+  var CELL = P.pixel, GW = 0, GH = 0, field = null, off = document.createElement("canvas"), offx, img, pix, ramp = [], glow = document.createElement("canvas"), fx = $("fx"), ctx = fx.getContext("2d");
+  var noise = new Float32Array(65536); for (var ni = 0; ni < noise.length; ni++) noise[ni] = Math.random();
   function size() {
-    var dpr = Math.min(2, devicePixelRatio || 1); fx.width = M.w * dpr; fx.height = M.h * dpr; M.dpr = dpr;
-    GW = Math.ceil(M.w / CELL); GH = Math.ceil(M.h / CELL); field = new Float32Array(GW * GH); off.width = GW; off.height = GH; offx = off.getContext("2d"); img = offx.createImageData(GW, GH);
+    var dpr = Math.min(2, devicePixelRatio || 1); fx.width = M.w * dpr; fx.height = M.h * dpr; M.dpr = dpr; grid();
   }
+  function grid() {
+    CELL = P.pixel; GW = Math.ceil(M.w / CELL); GH = Math.ceil(M.h / CELL); field = new Float32Array(GW * GH); off.width = GW; off.height = GH; offx = off.getContext("2d"); img = offx.createImageData(GW, GH); pix = new Uint32Array(img.data.buffer); glow.width = Math.ceil(M.w / 12); glow.height = Math.ceil(M.h / 12);
+  }
+  // one colour per step, packed the way canvas stores a pixel; the coldest tenth fades out so the map shows through
+  function colours() {
+    var px = new Uint8ClampedArray(4), one = new Uint32Array(px.buffer); ramp = [];
+    for (var c = 0; c < P.levels; c++) {
+      var at = c / (P.levels - 1) * (RGB.length - 1), i = Math.min(RGB.length - 2, Math.floor(at)), f = at - i;
+      for (var j = 0; j < 3; j++) px[j] = Math.round(RGB[i][j] + (RGB[i + 1][j] - RGB[i][j]) * f);
+      px[3] = Math.round(255 * P.opacity * Math.min(1, c / P.levels / .1)); ramp[c] = one[0];
+    }
+  }
+  colours();
   function warm(x, y, amt, rx, ry) {
-    x /= CELL; y /= CELL; rx /= CELL; ry /= CELL;
+    x /= CELL; y /= CELL; rx *= P.spread / CELL; ry *= P.spread / CELL;
     for (var j = Math.max(0, Math.floor(y - ry)); j <= Math.min(GH - 1, y + ry); j++) for (var i = Math.max(0, Math.floor(x - rx)); i <= Math.min(GW - 1, x + rx); i++) {
       var q = (i - x) * (i - x) / (rx * rx) + (j - y) * (j - y) / (ry * ry); if (q < 1) field[j * GW + i] += amt * (1 - q);
     }
   }
   function heat(dt, inc) {
-    var k = Math.exp(-dt / 5.5); for (var n = 0; n < field.length; n++) field[n] *= k; if (!inc) return;
+    var k = Math.exp(-dt / P.cool); for (var n = 0; n < field.length; n++) field[n] *= k; if (!inc) return;
     Object.keys(inc.impair).forEach(function (id) { var p = M.node[id]; if (p) warm(p.x, p.y, inc.impair[id] * .34 * dt, p.w * .72, p.h * 1.15); });
     M.edges.forEach(function (o) { var f = inc.impair[o.e.On], g = inc.impair[o.e.From]; if (f && g) o.pts.forEach(function (q, i) { if (i % 2) warm(q[0], q[1], f * o.e.Loss * .09 * dt, 13, 13); }); });
     W.units.forEach(function (u) { var s = inc.unitShare[u.id]; if (s > 0) warm(u.x, u.y, s * .13 * dt, u.r + 16, u.r + 16); });
@@ -289,13 +326,18 @@
   function draw(dt) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, fx.width, fx.height); ctx.globalAlpha = 1;
     if (S.lens) {
-      for (var n = 0; n < field.length; n++) { var c = Math.floor(Math.min(.999, field[n] * .8 + Math.random() * .02) * 10), rgb = RGB[c]; img.data[n * 4] = rgb[0]; img.data[n * 4 + 1] = rgb[1]; img.data[n * 4 + 2] = rgb[2]; img.data[n * 4 + 3] = c ? 235 : 0; }
+      var L = P.levels, at = Math.random() * 65536 | 0;
+      for (var n = 0; n < field.length; n++) pix[n] = ramp[Math.min(.999, field[n] * P.gain + noise[n + at & 65535] * P.grain) * L | 0];
       offx.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(off, 0, 0, GW * CELL * M.dpr, GH * CELL * M.dpr);
+      if (P.bloom) {
+        var g = glow.getContext("2d"); g.clearRect(0, 0, glow.width, glow.height); g.drawImage(off, 0, 0, GW * CELL / 12, GH * CELL / 12);
+        ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = P.bloom; ctx.drawImage(glow, 0, 0, glow.width * 12 * M.dpr, glow.height * 12 * M.dpr); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+      }
     }
     ctx.setTransform(M.dpr, 0, 0, M.dpr, 0, 0);
     particles.forEach(function (p) {
       ctx.globalAlpha = p.fade != null ? Math.min(1, p.fade * 1.5) : .9; ctx.fillStyle = p.fate === "lost" ? "#ff8a8a" : p.fate === "saved" ? "#7dd48f" : p.tries || p.back ? "#e8b04b" : "#cfe6ff";
-      if (p.fate === "lost" || p.fate === "saved") { ctx.beginPath(); ctx.arc(p.x + (p.fate === "saved" ? -(1.1 - p.fade) * 18 : 0), p.y + (p.fate === "lost" ? (1.1 - p.fade) * 14 : 0), 2.8, 0, 7); ctx.fill(); } else ctx.fillRect(p.x - 1.4, p.y - 1.4, 2.8, 2.8);
+      if (p.fate === "lost" || p.fate === "saved") { ctx.beginPath(); ctx.arc(p.x + (p.fate === "saved" ? -(1.1 - p.fade) * 18 : 0), p.y + (p.fate === "lost" ? (1.1 - p.fade) * 14 : 0), P.dot, 0, 7); ctx.fill(); } else ctx.fillRect(p.x - P.dot / 2, p.y - P.dot / 2, P.dot, P.dot);
     });
     ctx.lineWidth = 1.2;
     sparks.forEach(function (s) { var k = s.age / .5; ctx.globalAlpha = 1 - k; ctx.strokeStyle = s.c; ctx.beginPath(); for (var i = 0; i < 7; i++) { var a = i * .9 + s.x; ctx.moveTo(s.x + Math.cos(a) * (3 + k * 8), s.y + Math.sin(a) * (3 + k * 8)); ctx.lineTo(s.x + Math.cos(a) * (6 + k * 14), s.y + Math.sin(a) * (6 + k * 14)); } ctx.stroke(); });
@@ -316,7 +358,7 @@
     W.d.systems.forEach(function (s) {
       var n = M.node[s.ID], f = imp[s.ID] || 0, real = inc ? inc.impair[s.ID] || 0 : 0, root = inc && inc.x.Target === s.ID, c = "node" + (s.Boundary ? " sup" : ""), t;
       if (f) c += belief ? " vio" : f > .5 ? " red" : " amb"; if (root) c += " root"; if (set && !set[s.ID]) c += " dim"; if (S.sel && S.sel.o === s) c += " sel";
-      if (belief) t = f ? root ? "Recorded as broken" : "Map says " + pct(f) + " lost" : real ? "Map says fine" : "";
+      if (belief) t = f ? root ? "Logged down" : "Map: " + pct(f) : real ? "Map says fine" : "";
       else if (root) t = inc.x.Kind === "stop" ? "Down" : inc.x.Kind === "starve" ? "Starved" : pct(inc.x.Severity) + " failing"; else if (inc && inc.x.By === s.ID) t = "Causing the flood"; else t = f ? pct(f) + " failing" : "";
       n.el.className = c; n.sub.textContent = t; n.sub.hidden = !t; n.bar.style.width = f * 100 + "%";
     });
@@ -349,8 +391,8 @@
   function caption() {
     var a = active(S.t), i = focus(), l1, l2 = "";
     if (S.view === "belief" && i) {
-      l1 = "Their map says <strong class=v>" + mapSays(i) + "</strong>. In truth <strong>" + pct(i.share) + "</strong> of " + W.noun + " was lost.";
-      l2 = moved(i) ? "They logged it at <span class=v>" + dayhm(i.os) + "</span>, " + moved(i) + "." : "They logged it at the right time.";
+      l1 = "The company's map says <strong class=v>" + mapSays(i) + "</strong>. In truth <strong>" + pct(i.share) + "</strong> of " + W.noun + " was lost.";
+      l2 = esc(W.d.world.observer_name) + (moved(i) ? " logged it at <span class=v>" + dayhm(i.os) + "</span>, " + moved(i) + "." : " logged it at the right time.");
     } else if (a) {
       var d = Object.keys(W.doors).filter(function (k) { return a.impair[k]; }).sort(function (x, y) { return a.impair[y] - a.impair[x]; })[0];
       l1 = fault(a) + (d && d !== a.x.Target ? " " + pct(a.impair[d]) + " of requests to " + esc(name(d)) + " fail." : "");
@@ -366,18 +408,18 @@
   function meter(f) { return "<span class=meter><i class='" + (f > .5 ? "hot" : "") + "' style='width:" + f * 100 + "%'></i></span>"; }
   function reasons(i) {
     var r = []; W.d.edges.forEach(function (e) {
-      if (e.missing && i.impair[e.On] && i.impair[e.From] && !i.map[e.From]) r.push("Their map has no line from " + esc(name(e.From)) + " to " + esc(name(e.On)) + ", so " + esc(name(e.From)) + " looks fine.");
+      if (e.missing && i.impair[e.On] && i.impair[e.From] && !i.map[e.From]) r.push("The company's map has no line from " + esc(name(e.From)) + " to " + esc(name(e.On)) + ", so " + esc(name(e.From)) + " looks fine.");
       if (e.unknown && i.map[e.On]) r.push(esc(name(e.From)) + "'s need for " + esc(name(e.On)) + " was never measured, so it reads as total loss" + (e.Key != null ? ". The true figure is " + pct(e.Key) + "." : "."));
     });
-    if (moved(i)) { var o = W.incs.filter(function (x) { return x.s < i.oe && x.e > i.os; })[0]; r.push("They logged it " + moved(i) + ". " + (!o ? "Nothing was failing at that time." : o === i ? "The logged time only partly covers it." : "A different incident was running then: " + esc(o.title) + ".")); }
+    if (moved(i)) { var o = W.incs.filter(function (x) { return x.s < i.oe && x.e > i.os; })[0]; r.push(esc(W.d.world.observer_name) + " logged it " + moved(i) + ". " + (!o ? "Nothing was failing at that time." : o === i ? "The logged time only partly covers it." : "A different incident was running then: " + esc(o.title) + ".")); }
     return r;
   }
-  function verdict(i) { var d = Math.round((i.mapShare - i.share) * 100); return !i.mapShare ? "Their map misses this incident." : Math.abs(d) < 1 ? "Their map matches the loss." : "Their map " + (d > 0 ? "over" : "under") + "states the loss by " + Math.abs(d) + (Math.abs(d) === 1 ? " point." : " points."); }
+  function verdict(i) { var d = Math.round((i.mapShare - i.share) * 100); return !i.mapShare ? "The company's map misses this incident." : Math.abs(d) < 1 ? "The company's map matches the loss." : "The company's map " + (d > 0 ? "over" : "under") + "states the loss by " + Math.abs(d) + (Math.abs(d) === 1 ? " point." : " points."); }
   function incPanel(i) {
     var r = reasons(i), sys = Object.keys(i.impair).sort(function (a, b) { return i.impair[b] - i.impair[a]; });
     var top = W.units.filter(function (u) { return i.lost[u.id]; }).sort(function (a, b) { return sum(i.lost[b.id]) - sum(i.lost[a.id]); }).slice(0, 3);
     return "<section class=panel><h2>" + esc(i.title) + "</h2><div><span class=big id=lost></span></div><div class=meter><i id=lostbar></i></div><p class=muted id=lostof></p></section>" +
-      "<section class=panel><h3>" + verdict(i) + "</h3><table><thead><tr><th></th><th>What happened</th><th>What they wrote</th></tr></thead><tbody>" +
+      "<section class=panel><h3>" + verdict(i) + "</h3><table><thead><tr><th></th><th>What really happened</th><th>What the records say</th></tr></thead><tbody>" +
       "<tr><th>When</th><td>" + dayhm(i.s) + "<br>to " + hm(i.e) + "</td><td class=v>" + dayhm(i.os) + "<br>to " + hm(i.oe) + "</td></tr>" +
       "<tr><th>Lost</th><td>" + pct(i.share) + "</td><td class=v>" + (i.mapShare ? pct(i.mapShare) : "none") + "</td></tr></tbody></table>" +
       (r.length ? "<ul class=why><li>" + r.join("</li><li>") + "</li></ul>" : "") + "</section>" +
@@ -389,7 +431,7 @@
   function runPanel() {
     var tot = sum(W.hour), lost = W.incs.reduce(function (a, i) { return a + i.total; }, 0);
     return "<section class=panel><h2>" + esc(W.d.world.title) + "</h2><div><span class=big>" + pct(lost / tot) + "<small>of all " + W.noun + " lost, over " + span(W.H * 60) + "</small></span></div><p class=muted>" + num(lost) + " of " + num(tot) + unit() + ", in " + W.incs.length + " incidents. Pick one above to replay it.</p></section>" +
-      "<section class=panel><h3>What their records get wrong</h3><ul class=why>" + W.d.degradations.map(function (a) {
+      "<section class=panel><h3>What the company's records get wrong</h3><ul class=why>" + W.d.degradations.map(function (a) {
         var x = a.details || {}, arrow = function (s) { return s.split("->").map(name).map(esc).join(" → "); }, t = a.kind === "shift_incident" ? "all " + a.changed + " logged " + Math.abs(a.hours) + " h " + (a.hours < 0 ? "early" : "late") : x.dropped ? x.dropped.map(arrow).join("; ") : x.edges ? x.edges.map(arrow).join("; ") : a.kind === "skew_last_verified" ? a.changed + " rows are " + a.days + " days older than they look" : a.changed + " usage rows";
         return "<li>" + esc(FAULTS[a.kind] || nice(a.kind)) + "<br><span class=muted>" + t + "</span></li>"; }).join("") + "</ul></section>";
   }
@@ -401,14 +443,14 @@
       h = "<h2>" + esc(o.Name) + "</h2><p class=muted>" + (o.Boundary ? "A supplier's system, outside " + esc(W.d.world.observer_name) + "'s control." : (o.Category === "api" ? "API" : nice(o.Category)) + (o.Owner ? ", owned by " + esc(o.Owner) : "") + ".") + "</p><table><tr><th>Needs</th><td>" + links(W.d.edges.filter(function (e) { return e.From === o.ID; }).map(function (e) { return e.On; })) + "</td></tr><tr><th>Needed by</th><td>" + links(W.d.edges.filter(function (e) { return e.On === o.ID; }).map(function (e) { return e.From; })) + "</td></tr></table>" +
         "<h3>Fails in " + hit.length + " of " + W.incs.length + " incidents</h3><div class=rows>" + hit.map(function (i) { return "<button class=row data-go='inc:" + W.incs.indexOf(i) + "'><span>" + esc(i.title) + "</span>" + meter(i.impair[o.ID]) + "<span>" + pct(i.impair[o.ID]) + "</span></button>"; }).join("") + "</div>";
     } else if (k === "edge") {
-      h = "<h2>" + esc(name(o.From)) + " needs " + esc(name(o.On)) + "</h2><table><tr><th>When it is down</th><td>" + pct(o.Loss) + " of requests fail" + (o.Key != null ? "; " + pct(o.Key) + " is lost after retries" : "") + "</td></tr><tr><th>What they wrote</th><td class=v>" + (o.missing ? "Nothing. The line is not on their map." : o.unknown ? "Never measured, so it reads as total loss." : pct(o.Obs) + " lost") + "</td></tr><tr><th>Kind</th><td>" + esc(o.Kind.replace(/_/g, " ")) + "</td></tr></table>" + (o.Notes ? "<p class=muted>" + esc(o.Notes) + "</p>" : "");
+      h = "<h2>" + esc(name(o.From)) + " needs " + esc(name(o.On)) + "</h2><table><tr><th>When it is down</th><td>" + pct(o.Loss) + " of requests fail" + (o.Key != null ? "; " + pct(o.Key) + " is lost after retries" : "") + "</td></tr><tr><th>In the company's records</th><td class=v>" + (o.missing ? "Nothing. The line is not on the company's map." : o.unknown ? "Never measured, so it reads as total loss." : pct(o.Obs) + " lost") + "</td></tr><tr><th>Kind</th><td>" + esc(o.Kind.replace(/_/g, " ")) + "</td></tr></table>" + (o.Notes ? "<p class=muted>" + esc(o.Notes) + "</p>" : "");
     } else if (k === "group") {
       var i = focus(), list = o.units.slice().sort(function (a, b) { return i ? i.unitShare[b.id] - i.unitShare[a.id] : b.tot - a.tot; });
       h = "<h2>" + esc(o.info.title) + "</h2><p class=muted>" + o.units.length + " customers. A failed request is tried " + (o.info.retries + 1) + " times in all." + (i ? " Share lost in this incident:" : " Share of the world's " + W.noun + ":") + "</p><div class=rows>" + list.map(function (u) { var f = i ? i.unitShare[u.id] : u.tot / sum(W.hour); return "<button class=row data-go='unit:" + u.id + "'><span>" + u.id + (u.keeps ? " <small>has a failover</small>" : "") + "</span>" + meter(f) + "<span>" + pct(f) + "</span></button>"; }).join("") + "</div>";
     } else {
       var j = focus(), n = o.retries + 1, p = j ? j.impair[o.entry] || 0 : 0;
       h = "<h2>Customer " + o.id + "</h2><p class=muted>" + esc(W.d.personas[o.persona].title) + "</p>" + (j && p ? "<p>Each request had a " + pct(p) + " chance of failing. This customer tries " + n + " times, so " + pct(p) + (n > 1 ? " to the power of " + n : "") + ", or " + pct(Math.pow(p, n)) + ", should be lost." + (o.keeps ? " Its failover keeps " + pct(o.keeps) + " of that." : "") + "</p>" : "") +
-        "<table><tr><th>Failover</th><td>" + (o.keeps ? "keeps " + pct(o.keeps) + " of failing volume" : "none") + "</td></tr><tr><th>Uses</th><td>" + o.products.map(nice).join(", ") + "</td></tr><tr><th>Their usage record</th><td class=v>" + (o.prov ? "a config flag, not traffic" : "seen in traffic") + "</td></tr></table>" +
+        "<table><tr><th>Failover</th><td>" + (o.keeps ? "keeps " + pct(o.keeps) + " of failing volume" : "none") + "</td></tr><tr><th>Uses</th><td>" + o.products.map(nice).join(", ") + "</td></tr><tr><th>Usage record</th><td class=v>" + (o.prov ? "a config flag, not traffic" : "seen in traffic") + "</td></tr></table>" +
         "<h3>Lost in each incident</h3><div class=rows>" + W.incs.map(function (i, q) { return "<button class=row data-go='inc:" + q + "'><span>" + esc(i.title) + "</span>" + meter(i.unitShare[o.id]) + "<span>" + pct(i.unitShare[o.id]) + "</span></button>"; }).join("") + "</div>";
     }
     return "<section class=panel>" + back + h + "</section>";
@@ -456,7 +498,7 @@
       var x = gut + i.s / 60 * cw, ww = Math.max(3, (i.e - i.s) / 60 * cw), on = n === S.inc; sx.fillStyle = on ? "#eaf3fc" : "#ff8a8a"; sx.fillRect(x, top - 5, ww, 3); clear = Math.max(clear, Math.min(x, w - 18)); sx.fillText(i.no, clear, top - 8); clear += 19;
       if (belief) { var ox = gut + i.os / 60 * cw; if (ox + 4 < gut || ox > w) return; sx.strokeStyle = "#d9a3ff"; sx.lineWidth = on ? 2 : 1; sx.setLineDash([3, 2]); sx.strokeRect(Math.max(gut, ox) + .5, top + .5, Math.max(4, (i.oe - i.os) / 60 * cw), y - top - 1); sx.setLineDash([]); }
     });
-    $("stripkey").innerHTML = "share lost each hour: 0<span class=ramp></span>100% " + (belief ? "<span class=v>dashed: when they logged it</span>" : "");
+    $("stripkey").innerHTML = "share lost each hour: 0<span class=ramp></span>100% " + (belief ? "<span class=v>dashed: when the company logged it</span>" : "");
     $("expand").textContent = S.open ? "Show groups" : "Show every customer"; $("expand").setAttribute("aria-expanded", S.open); headAt();
   }
   function headAt() { if (ST) $("head").style.left = ST.gut + S.t / 60 * ST.cw + "px"; }
@@ -474,11 +516,11 @@
   // ── chrome ────────────────────────────────────────────────────────────────
   function press(id, attr, val) { $(id).querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset[attr] === String(val))); }); }
   function chrome() {
-    var belief = S.view === "belief"; press("views", "v", S.view); press("lens", "l", S.lens); press("worlds", "w", W.d.world.name);
+    var belief = S.view === "belief"; press("views", "v", S.view); press("lens", "l", S.lens); $("views").lastElementChild.textContent = "What " + W.d.world.observer_name + "'s records say"; press("worlds", "w", W.d.world.name); tuneEl.querySelector("[data-g='1']").hidden = !S.lens;
     $("incs").innerHTML = "<button class='inc run' data-i=-1 aria-current=" + (S.inc < 0) + "><b>Whole run</b><small>" + span(W.H * 60) + "</small></button>" + W.incs.map(function (i, n) {
       return "<button class=inc data-i=" + n + " aria-current=" + (n === S.inc) + " title=\"" + esc(i.title) + "\"><b>" + esc(i.title) + "</b><small><span>" + i.no + " " + (belief ? "<span class=v>" + dayhm(i.os) + "</span>" : dayhm(i.s)) + "</span>" + (belief ? "<em class=v>" + (i.mapShare ? "map: " + pct(i.mapShare) : "not on map") + "</em>" : "<em>" + pct(i.share) + " lost</em>") + "</small></button>"; }).join("");
     var c = $("incs").querySelector("[aria-current=true]"), n = $("incs"); if (c) n.scrollLeft = c.offsetLeft - (n.clientWidth - c.offsetWidth) / 2;
-    $("key").innerHTML = belief ? "<span class=v><i style='border-top-style:dotted'></i>✕ not on their map</span><span class=v><i></i>? never measured</span><span><i class=d style='background:none;border:1.5px solid var(--violet)'></i>usage from config</span>"
+    $("key").innerHTML = belief ? "<span class=v><i style='border-top-style:dotted'></i>✕ not on the company's map</span><span class=v><i></i>? never measured</span><span><i class=d style='background:none;border:1.5px solid var(--violet)'></i>usage from config</span>"
       : "<span><i class=d style='color:var(--blue)'></i>working</span><span><i class=d style='color:var(--amber)'></i>partly failing</span><span><i class=d style='color:var(--red)'></i>mostly failing</span><span>65% on a line: fail if it goes down</span>";
     if (!belief) $("key").lastChild.textContent = "% on a line: requests that fail when it is down";
     painted = ""; paint(); side(true); caption(); strip();
@@ -486,6 +528,32 @@
   function tick() { paint(); caption(); side(); headAt(); var s = $("seek"); s.value = S.t; s.setAttribute("aria-valuetext", dayhm(S.t)); $("clock").textContent = dayhm(S.t) + (M.tall ? "Z" : " UTC"); }
   function setView(v) { S.view = v; chrome(); save(); }
   function setLens(l) { S.lens = l; field.fill(0); settle(); chrome(); draw(0); }
+
+  // ── tune: change the picture live, and copy the values out ────────────────
+  var tuneEl = $("tune"), due = 0;
+  $("tunerows").innerHTML = [[1, "Ironbow"], [null, "Both views"]].map(function (g) {
+    return "<fieldset data-g='" + g[0] + "'><legend>" + g[1] + "</legend>" + Object.keys(TUNE).filter(function (k) { return TUNE[k][5] === g[0]; }).map(function (k) {
+      var t = TUNE[k]; return "<label><span>" + t[0] + "</span><output></output><input type=range data-k=" + k + " min=" + t[1] + " max=" + t[2] + " step=" + t[3] + "></label>"; }).join("") + "</fieldset>"; }).join("");
+  $("preset").innerHTML = "<option value=-1 hidden>Custom</option>" + PRESETS.map(function (x, i) { return "<option value=" + i + ">" + x[0] + "</option>"; }).join("");
+  function presetNow() { return PRESETS.findIndex(function (x) { return Object.keys(TUNE).every(function (k) { return P[k] === (k in x[2] ? x[2][k] : TUNE[k][4]); }); }); }
+  function syncTune() {
+    tuneEl.querySelectorAll("input").forEach(function (i) { var k = i.dataset.k; i.value = P[k]; i.previousElementSibling.textContent = P[k]; });
+    var n = presetNow(); $("preset").value = n; $("presetnote").textContent = n < 0 ? "your own values" : PRESETS[n][1];
+  }
+  function tuned() {   // at most one rebuild a frame, however fast a slider moves
+    syncTune(); try { localStorage.setItem("worldview.tune", JSON.stringify(P)); } catch (e) {}
+    if (!due) due = requestAnimationFrame(function () { due = 0; colours(); if (!W) return; if (CELL !== P.pixel) { grid(); settle(); } else if (!S.playing) { field.fill(0); settle(); } draw(0); });
+  }
+  function openTune(on) { tuneEl.hidden = !on; $("tunebtn").setAttribute("aria-expanded", String(on)); if (on) syncTune(); }
+  $("tunebtn").onclick = function () { openTune(tuneEl.hidden); };
+  $("tuneclose").onclick = function () { openTune(false); $("tunebtn").focus(); };
+  $("tunerows").oninput = function (ev) { P[ev.target.dataset.k] = +ev.target.value; tuned(); };
+  $("preset").onchange = function () { var x = PRESETS[+this.value]; if (!x) return; Object.keys(TUNE).forEach(function (k) { P[k] = k in x[2] ? x[2][k] : TUNE[k][4]; }); tuned(); };
+  $("tunereset").onclick = function () { $("preset").value = 0; $("preset").onchange(); };
+  $("tunecopy").onclick = function () {   // the clipboard needs https or localhost, so the text is always shown too
+    var o = $("tuneout"); o.value = JSON.stringify(P, null, 1); o.hidden = false; o.focus(); o.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    this.textContent = ok ? "Copied" : "Copy the text below"; var b = this; setTimeout(function () { b.textContent = "Copy values"; }, 1800);
+  };
   var tipEl = $("tip");
   function tip(ev, h) { tipEl.innerHTML = h; tipEl.hidden = false; tipEl.style.left = Math.min(ev.clientX + 14, innerWidth - tipEl.offsetWidth - 8) + "px"; tipEl.style.top = (ev.clientY + 18 + tipEl.offsetHeight > innerHeight ? ev.clientY - tipEl.offsetHeight - 10 : ev.clientY + 16) + "px"; }
   function hideTip() { tipEl.hidden = true; }
@@ -501,14 +569,15 @@
   $("seek").oninput = function () { setPlaying(false); moveTo(+this.value); };
   $("speed").onchange = function () { S.rate[S.inc < 0 ? "run" : "inc"] = +this.value; };
   $("help").onclick = function () {
-    var d = W && W.d.world; $("about").innerHTML = "<h2 id=abt>How to read this</h2><p>This replays failures in an invented company. Its customers send requests in on one side. Systems they depend on pass work along, out to suppliers at the far end. When one breaks, you see what fails and who loses.</p><p><strong>What happened</strong> is the truth. <strong class=v>What they wrote down</strong> is the company's own version, with the gaps real records have. The “map says” figures follow their dependency map literally; they are not a blast-radius estimate.</p><p>Moving dots are samples to show the flow. Every number comes from the run.</p><dl><dt><kbd>space</kbd></dt><dd>play or pause</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>one minute; with shift, ten</dd><dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>next or previous incident</dd><dt><kbd>T</kbd> <kbd>B</kbd></dt><dd>what happened, what they wrote down</dd><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>traffic, ironbow</dd><dt><kbd>esc</kbd></dt><dd>clear the selection</dd></dl>" + (d ? "<p class=muted>Computed by supaverse " + esc(d.version) + ", world " + esc(d.name) + ", seed " + d.seed + ". A replay, not a live feed.</p>" : "") + "<button class=close>Close</button>";
+    var d = W && W.d.world; $("about").innerHTML = "<h2 id=abt>How to read this</h2><p>This replays failures in an invented company. Its customers send requests in on one side. Systems they depend on pass work along, out to suppliers at the far end. When one breaks, you see what fails and who loses.</p><p><strong>What really happened</strong> is the truth, which a real company never has in full. <strong class=v>What the records say</strong> is what the company itself has on file: its map of which systems need which, what it thinks each failure costs, and its incident log. Like real paperwork, some of it is missing or wrong. The “map says” figures follow the company's own map literally; they are not a blast-radius estimate.</p><p>Moving dots are samples to show the flow. Every number comes from the run.</p><dl><dt><kbd>space</kbd></dt><dd>play or pause</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>one minute; with shift, ten</dd><dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>next or previous incident</dd><dt><kbd>T</kbd> <kbd>B</kbd></dt><dd>what really happened, what the records say</dd><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>traffic, ironbow</dd><dt><kbd>U</kbd></dt><dd>tune the picture</dd><dt><kbd>esc</kbd></dt><dd>clear the selection</dd></dl>" + (d ? "<p class=muted>Computed by supaverse " + esc(d.version) + ", world " + esc(d.name) + ", seed " + d.seed + ". A replay, not a live feed.</p>" : "") + "<button class=close>Close</button>";
     $("about").querySelector(".close").onclick = function () { $("about").close(); }; $("about").showModal();
   };
   document.addEventListener("keydown", function (e) {
     var g = e.target.tagName; if (!W || $("about").open || g === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return; var k = e.key.toLowerCase();
+    if (tuneEl.contains(e.target)) { if (k === "escape") $("tuneclose").onclick(); if (k === "escape" || k !== "u" || g === "TEXTAREA") return; }
     if (k === " ") { if (g === "BUTTON" || e.target.type === "checkbox") return; e.preventDefault(); setPlaying(!S.playing); }
     else if (k === "arrowleft" || k === "arrowright") { e.preventDefault(); var r = range(); setPlaying(false); moveTo(Math.max(r[0], Math.min(r[1], S.t + (k === "arrowleft" ? -1 : 1) * (e.shiftKey ? 10 : 1)))); }
-    else if (k === "n") step(1); else if (k === "p") step(-1); else if (k === "t") setView("truth"); else if (k === "b") setView("belief"); else if (k === "1") setLens(0); else if (k === "2") setLens(1); else if (k === "escape") select(null);
+    else if (k === "n") step(1); else if (k === "p") step(-1); else if (k === "t") setView("truth"); else if (k === "b") setView("belief"); else if (k === "1") setLens(0); else if (k === "2") setLens(1); else if (k === "u") openTune(tuneEl.hidden); else if (k === "escape") select(null);
   });
   var rz, lastW = 0, lastH = 0;
   new ResizeObserver(function () { var b = $("map"); if (!W || (b.clientWidth === lastW && (M.tall || b.clientHeight === lastH))) return; lastW = b.clientWidth; lastH = b.clientHeight; clearTimeout(rz); rz = setTimeout(relayout, 60); }).observe($("map"));
@@ -524,8 +593,8 @@
         if (next && next.s - 25 > S.t && (!was || S.t > was.e + 25)) S.t = next.s - 25;
       }
       if (S.t >= r[1]) { S.t = r[1]; setPlaying(false); }
-      var inc = active(S.t); owed += dt * (8 + 30 * W.hour[Math.floor(S.t / 60)] / W.maxHour);
-      while (owed > 1) { owed--; if (particles.length < 240) spawn(inc); }
+      var inc = active(S.t); owed += dt * P.dots / 240 * (8 + 30 * W.hour[Math.floor(S.t / 60)] / W.maxHour);
+      while (owed > 1) { owed--; if (particles.length < P.dots) spawn(inc); }
       move(dt); sparks.forEach(function (s) { s.age += dt; }); sparks = sparks.filter(function (s) { return s.age < .5; });
       if (S.lens) heat(dt, inc); draw(dt); slow += dt; if (slow > .1) { slow = 0; tick(); }
     }

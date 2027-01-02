@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Supaverse incident replay</title>
-<meta name="claude:search" content="An interactive incident replay for invented companies: a dark service map of customers, systems and suppliers with a playback scrubber, a loss heat strip, and a switch between what really happened and what the organisation wrote down. Also known as a dependency map, outage replay or blast radius viewer.">
+<meta name="claude:search" content="An interactive incident replay for invented companies: a dark service map of customers, systems and suppliers with a playback scrubber, a loss heat strip, and a switch between what really happened and what the company's own records say. Also known as a dependency map, outage replay or blast radius viewer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap">
@@ -17,8 +17,8 @@
     <a class="link" href="index.html">World map</a>
     <div class="seg" id="worlds" role="group" aria-label="World"></div>
     <div class="seg view" id="views" role="group" aria-label="Which version of events">
-      <button data-v="truth" aria-pressed="true">What happened</button>
-      <button data-v="belief" aria-pressed="false">What they wrote down</button>
+      <button data-v="truth" aria-pressed="true">What really happened</button>
+      <button data-v="belief" aria-pressed="false">What the records say</button>
     </div>
     <button class="ghost" id="help" aria-label="How to read this page">?</button>
   </header>
@@ -34,9 +34,12 @@
     </div>
     <div class="mapfoot">
       <div class="key" id="key"></div>
+      <div class="lensbox">
+      <button class="link" id="tunebtn" aria-expanded="false" aria-controls="tune" title="Change how the picture looks (U)">Tune</button>
       <div class="seg small" id="lens" role="group" aria-label="Map style">
         <button data-l="0" aria-pressed="true">Traffic</button>
         <button data-l="1" aria-pressed="false">Ironbow</button>
+      </div>
       </div>
     </div>
   </section>
@@ -59,6 +62,13 @@
     <label class="skip" id="skipbox"><input type="checkbox" id="skip" checked> Skip quiet hours</label>
   </section>
 </div>
+<section class="tune" id="tune" role="dialog" aria-labelledby="tuneh" hidden>
+  <div class="tunehead"><h2 id="tuneh">Tune the picture</h2><button id="tuneclose" aria-label="Close">✕</button></div>
+  <label class="preset"><span>Preset</span><select id="preset"></select><small id="presetnote"></small></label>
+  <div id="tunerows"></div>
+  <div class="tunefoot"><button id="tunecopy">Copy values</button><button id="tunereset">Reset</button></div>
+  <textarea id="tuneout" readonly hidden aria-label="The values, as JSON"></textarea>
+</section>
 <div class="tip" id="tip" hidden></div>
 <dialog id="about" aria-labelledby="abt"></dialog>
 <script src="incidents.js"></script>

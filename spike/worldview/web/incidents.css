@@ -1,6 +1,6 @@
 /* World View. A dark sensor-display palette, with one job per colour:
    blue = working, amber = partly failing, red = failing or lost,
-   green = saved by failover, violet = what the organisation wrote down. */
+   green = saved by failover, violet = what the company's own records say. */
 :root {
   color-scheme: dark;
   --bg: #05070d; --panel: #0a101c; --well: #0f1726; --line: #22314a; --line2: #18233a;
@@ -59,6 +59,27 @@ td .link { padding: 0; }
 .key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--mute); }
 .key i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
 .key i.d { width: 9px; height: 9px; border: 0; border-radius: 50%; background: currentColor; }
+
+.lensbox { display: flex; align-items: center; gap: 14px; }
+
+/* tune: over the details, so the map stays in view while it changes */
+.tune { position: fixed; z-index: 6; right: max(14px, env(safe-area-inset-right)); top: 118px; width: 340px; max-height: calc(100dvh - 300px); min-height: 300px; overflow-y: auto; scrollbar-width: thin; background: var(--panel); box-shadow: 0 12px 32px rgba(0,0,0,.5); border: 1px solid #3a5274; border-radius: 4px; padding: 12px 14px; display: grid; gap: 12px; align-content: start; }
+.tunehead { display: flex; align-items: center; justify-content: space-between; }
+.tunehead h2 { font: 600 20px/1.15 var(--head); color: var(--bright); }
+.tunehead button { width: 36px; height: 36px; margin: -6px -8px -6px 0; border: 0; background: none; color: var(--mute); }
+.tunehead button:hover { color: var(--bright); }
+.tune .preset { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; color: var(--mute); }
+.tune .preset small { grid-column: 2; font-size: 12.5px; }
+.tune select { height: 36px; background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+.tune fieldset { border: 0; border-top: 1px solid var(--line2); margin: 0 0 10px; padding: 8px 0 0; display: grid; gap: 6px; min-width: 0; }
+.tune legend { float: left; width: 100%; padding: 0; font-size: 13px; font-weight: 600; color: var(--bright); }
+.tune fieldset label { clear: both; display: grid; grid-template-columns: 1fr auto; font-size: 13px; color: var(--mute); }
+.tune output { color: var(--bright); font-variant-numeric: tabular-nums; }
+.tune input { grid-column: 1 / -1; width: 100%; margin: 0; height: 22px; accent-color: var(--blue); }
+.tunefoot { display: flex; gap: 8px; }
+.tunefoot button { flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 4px; background: var(--well); color: var(--blue); }
+.tunefoot button:hover { border-color: var(--blue); }
+.tune textarea { width: 100%; height: 130px; background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: 12.5px var(--mono); }
 
 .zone { font-size: 12.5px; z-index: 1; background: rgba(5,7,13,.8); padding: 0 3px; margin-left: -3px; color: var(--mute); pointer-events: none !important; white-space: nowrap; }
 .node { border: 1px solid #38547a; border-radius: 4px; background: var(--panel); padding: 6px 9px; text-align: left; display: flex; flex-direction: column; justify-content: center; overflow: hidden; transition: opacity .2s, border-color .2s; line-height: 1.2; }
@@ -151,7 +172,8 @@ dialog .close { height: 40px; padding: 0 18px; border: 0; border-radius: 4px; ba
   .incs { scroll-snap-type: x proximity; scrollbar-width: none; margin: -2px -10px; padding: 2px 10px; } .inc { flex: 0 0 196px; scroll-snap-align: center; }
   .map { flex: none; } .node { padding: 4px 6px; } .node b, .pers b { font-size: 13px; } .node span, .pers span { font-size: 12px; } .pers button { padding: 5px 6px 2px; min-height: 40px; }
   .mapfoot { flex-wrap: wrap; } .side { overflow: visible; } .strip { max-height: none; } .timehead { flex-wrap: wrap; } .row { min-height: 38px; }
-  .seg.small button { min-height: 36px; }
+  .seg.small button { min-height: 36px; } .top .view button { white-space: normal; line-height: 1.2; }
+  .tune { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(112px + env(safe-area-inset-bottom)); min-height: 0; max-height: 44vh; } .tune input { height: 32px; } .tunehead button { width: 44px; height: 44px; } .tunefoot button, .tune select { min-height: 44px; } #tunebtn { min-height: 36px; padding: 0 8px; }
   .transport { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; flex-wrap: wrap; border-width: 1px 0 0; border-radius: 0; padding: 4px 14px calc(8px + env(safe-area-inset-bottom)); }
   .transport button { height: 44px; } .ico { width: 48px; } .play { width: 64px; } .speed span, .skip { display: none; } .speed select { height: 44px; }
   .scrub { order: -1; flex: 1 0 100%; } #clock { flex: 1; min-width: 0; font-size: 13px; }
