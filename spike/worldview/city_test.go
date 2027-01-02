@@ -241,3 +241,37 @@ func TestTwoWorldsCannotShareAName(t *testing.T) {
 		t.Errorf("got error %v", err)
 	}
 }
+
+// An outage that stops one of two products fails that product's share of the
+// volume, not all or none of it.
+func TestAnOutageCountsEveryProduct(t *testing.T) {
+	w, err := spec.Load("../../spec/worlds/toy-gateway.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := w.Party(w.Observer)
+	for i := range obs.Products {
+		obs.Products[i].Metric = w.Metric
+	}
+	w.Incidents = w.Incidents[:1]
+	w.Incidents[0].Fault = spec.Fault{Kind: "stop", Target: obs.ID + "/reporting"}
+	_, incs, err := cityWorld(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := incs[0].Fails; f <= 0 || f >= 1 {
+		t.Errorf("stopping reporting fails %v of attempts, want some but not all", f)
+	}
+}
+
+func TestTwoSystemsCannotShareARegisterName(t *testing.T) {
+	w, err := spec.Load("../../spec/worlds/tenancy-saas.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := w.Party(w.Observer)
+	obs.Systems = append(obs.Systems, spec.System{ID: "idp.sso", Name: "Shadow"})
+	if _, err := dump(w); err == nil || !strings.Contains(err.Error(), "rename one") {
+		t.Errorf("got error %v", err)
+	}
+}

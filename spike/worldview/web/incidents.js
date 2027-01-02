@@ -34,6 +34,8 @@
       var vol = new Float64Array(w.H), pid = u.Products.filter(function (p) { return w.main[p]; });
       pid.forEach(function (p) { u.Vol[p].forEach(function (x, h) { vol[h] += x; }); });
       var x = { id: u.ID, persona: u.Persona, retries: u.Retries, keeps: u.Keeps, products: u.Products, entry: w.entry[pid[0] || u.Products[0]], vol: vol, tot: sum(vol), prov: u.Provisioned };
+      // a customer of two products comes in at two doors; each carries its own share of the volume
+      x.doors = {}; pid.forEach(function (p) { var v = sum(u.Vol[p]); if (v) x.doors[w.entry[p]] = (x.doors[w.entry[p]] || 0) + v / x.tot; });
       w.unit[x.id] = x; (groups[x.persona] = groups[x.persona] || []).push(x); return x;
     });
     w.hour = new Float64Array(w.H); w.units.forEach(function (u) { for (var h = 0; h < w.H; h++) w.hour[h] += u.vol[h]; });
@@ -52,7 +54,7 @@
       return i;
     }).sort(function (a, b) { return a.s - b.s; });
     // the systems that carry the world's metric in from customers
-    w.doors = {}; w.units.forEach(function (u) { if (u.tot) w.doors[u.entry] = 1; });
+    w.doors = {}; w.units.forEach(function (u) { Object.keys(u.doors).forEach(function (k) { w.doors[k] = 1; }); });
     d.edges.forEach(function (e) { e.missing = !e.Present; e.unknown = e.Present && e.Obs == null; });
     w.incs.forEach(function (i) { i.map = readMap(d, i); i.mapShare = 0; Object.keys(w.doors).forEach(function (k) { i.mapShare = Math.max(i.mapShare, i.map[k] || 0); }); });
     return w;
@@ -237,8 +239,9 @@
   function spawn(inc) {
     var b = Math.floor(S.t / 60), r = Math.random() * W.hour[b], u = W.units[0];
     for (var i = 0; i < W.units.length; i++) { u = W.units[i]; r -= u.vol[b]; if (r <= 0) break; }
-    var f = inc ? inc.impair[u.entry] || 0 : 0, link = M.links[u.persona + ">" + u.entry]; if (!link) return;
-    var ids = f && trail(u.entry, inc.x.Target, inc) || wander(u.entry), pts = [[u.x, u.y]].concat(link.pts);
+    var r = Math.random(), door = Object.keys(u.doors).find(function (k) { return (r -= u.doors[k]) <= 0; }) || u.entry;
+    var f = inc ? inc.impair[door] || 0 : 0, link = M.links[u.persona + ">" + door]; if (!link) return;
+    var ids = f && trail(door, inc.x.Target, inc) || wander(door), pts = [[u.x, u.y]].concat(link.pts);
     for (i = 1; i < ids.length; i++) pts = pts.concat(M.edgeBy[ids[i - 1] + ">" + ids[i]].pts);
     particles.push({ u: u, pts: pts, i: 0, s: 0, f: f, tries: 0, x: u.x, y: u.y });
   }
@@ -448,8 +451,8 @@
       var i = focus(), list = o.units.slice().sort(function (a, b) { return i ? i.unitShare[b.id] - i.unitShare[a.id] : b.tot - a.tot; });
       h = "<h2>" + esc(o.info.title) + "</h2><p class=muted>" + o.units.length + " customers. A failed request is tried " + (o.info.retries + 1) + " times in all." + (i ? " Share lost in this incident:" : " Share of the world's " + W.noun + ":") + "</p><div class=rows>" + list.map(function (u) { var f = i ? i.unitShare[u.id] : u.tot / sum(W.hour); return "<button class=row data-go='unit:" + u.id + "'><span>" + u.id + (u.keeps ? " <small>has a failover</small>" : "") + "</span>" + meter(f) + "<span>" + pct(f) + "</span></button>"; }).join("") + "</div>";
     } else {
-      var j = focus(), n = o.retries + 1, p = j ? j.impair[o.entry] || 0 : 0;
-      h = "<h2>Customer " + o.id + "</h2><p class=muted>" + esc(W.d.personas[o.persona].title) + "</p>" + (j && p ? "<p>Each request had a " + pct(p) + " chance of failing. This customer tries " + n + " times, so " + pct(p) + (n > 1 ? " to the power of " + n : "") + ", or " + pct(Math.pow(p, n)) + ", should be lost." + (o.keeps ? " Its failover keeps " + pct(o.keeps) + " of that." : "") + "</p>" : "") +
+      var j = focus(), n = o.retries + 1, ds = Object.keys(o.doors), over = function (pow) { return j ? ds.reduce(function (a, k) { return a + o.doors[k] * Math.pow(j.impair[k] || 0, pow); }, 0) : 0; }, p = over(1);
+      h = "<h2>Customer " + o.id + "</h2><p class=muted>" + esc(W.d.personas[o.persona].title) + "</p>" + (j && p ? "<p>Each request had a " + pct(p) + " chance of failing. This customer tries " + n + " times, so " + (ds.length > 1 ? "across its products about " + pct(over(n)) : pct(p) + (n > 1 ? " to the power of " + n : "") + ", or " + pct(over(n)) + ",") + " should be lost." + (o.keeps ? " Its failover keeps " + pct(o.keeps) + " of that." : "") + "</p>" : "") +
         "<table><tr><th>Failover</th><td>" + (o.keeps ? "keeps " + pct(o.keeps) + " of failing volume" : "none") + "</td></tr><tr><th>Uses</th><td>" + (esc(o.products.map(function (p) { return W.pname[p] || nice(p); }).join(", ")) || "nothing") + "</td></tr><tr><th>Usage record</th><td class=v>" + (o.prov ? "a config flag, not traffic" : "seen in traffic") + "</td></tr></table>" +
         "<h3>Lost in each incident</h3><div class=rows>" + W.incs.map(function (i, q) { return "<button class=row data-go='inc:" + q + "'><span>" + esc(i.title) + "</span>" + meter(i.unitShare[o.id]) + "<span>" + pct(i.unitShare[o.id]) + "</span></button>"; }).join("") + "</div>";
     }

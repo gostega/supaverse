@@ -226,6 +226,9 @@ func cityWorld(w *spec.World) ([]*company, []cityIncident, error) {
 		}
 		if strings.Contains(w.Metric, "value") {
 			c.Unit, c.Ticket = "money", math.Round(u.Ticket)
+			if c.Ticket == 0 { // under half a cent: the page divides by it
+				c.Ticket = u.Ticket
+			}
 		}
 		// A trade whose usual basket is near this party's average sale is
 		// likelier, so what it sells fits what it takes.
@@ -257,12 +260,30 @@ func cityWorld(w *spec.World) ([]*company, []cityIncident, error) {
 
 	var incs []cityIncident
 	obs := w.Party(w.Observer)
+	// what each of the observer's products takes in over the week, in the
+	// world's own metric: an outage's share is over all of it
+	tried := map[string]float64{}
+	for _, u := range run.Units {
+		for _, pr := range obs.Products {
+			if u.Provider == obs.ID && pr.Metric == w.Metric {
+				for _, v := range u.Volume[pr.ID] {
+					tried[pr.ID] += v
+				}
+			}
+		}
+	}
 	for _, i := range w.Incidents {
 		imp := gen.Impair(w, i.Fault)
 		x := cityIncident{ID: i.ID, World: w.Name, Title: i.Title, At: cid(partyOf(i.Fault.Target)), Hits: cid(w.Observer),
 			Start: i.Window.Start.Sub(w.Horizon.Start).Hours(), End: i.Window.End.Sub(w.Horizon.Start).Hours(), Replay: len(w.Populations) > 0}
 		if len(w.Populations) > 0 {
-			x.Fails = imp[obs.Products[0].Entry]
+			sum := 0.0
+			for _, pr := range obs.Products {
+				if v := tried[pr.ID]; v > 0 {
+					sum += v
+					x.Fails += (imp[pr.Entry] - x.Fails) * (v / sum)
+				}
+			}
 		} else { // the clinic's products are journeys; say how bad the worst-hit one is
 			for _, pr := range obs.Products {
 				x.Fails = math.Max(x.Fails, imp[pr.Entry])

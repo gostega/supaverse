@@ -127,14 +127,14 @@ func dump(w *spec.World) ([]byte, error) {
 		obsP[export.EdgeID(d)] = true
 		obsF[export.EdgeID(d)] = d.ImpactFactor
 	}
-	seen := map[string]bool{}
+	seen := map[string]string{}
 	for _, p := range w.Parties {
 		for _, s := range p.Systems {
 			r := id(p.ID + "/" + s.ID)
-			if seen[r] {
-				continue
+			if other, ok := seen[r]; ok {
+				return nil, fmt.Errorf("systems %s and %s/%s are both called %q in the registers; rename one", other, p.ID, s.ID, r)
 			}
-			seen[r] = true
+			seen[r] = p.ID + "/" + s.ID
 			systems = append(systems, sysRow{ID: r, Name: s.Name, Category: s.Category, Owner: s.Owner, Party: p.ID, Boundary: p.ID != w.Observer})
 		}
 		for _, d := range p.Dependencies {
