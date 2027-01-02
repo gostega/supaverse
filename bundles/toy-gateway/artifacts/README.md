@@ -1,4 +1,4 @@
-# Where things are at Toy Gateway
+# Where things are at Thin Zebra
 
 What a new engineer is pointed at in their first week.
 

@@ -2,12 +2,12 @@
 (function () {
   var $ = function (i) { return document.getElementById(i); };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
-  var still = matchMedia("(prefers-reduced-motion: reduce)").matches, small = matchMedia("(max-width: 700px)");
+  var still = matchMedia("(prefers-reduced-motion: reduce)").matches, small = matchMedia("(max-width: 700px)"), wide = matchMedia("(min-width: 1200px)");
   var cv = $("map"), g = cv.getContext("2d");
   var GROUP = { provider: ["Infrastructure", "#1c4565"], online: ["Online", "#2f86dd"], food: ["Food", "#f0a030"], home: ["Home and garden", "#35a86b"], wear: ["Clothes", "#dc5f92"], leisure: ["Leisure", "#8069db"], health: ["Health", "#e4574c"], work: ["Offices and trades", "#7c95a5"] };
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   var D, by = {}, T = [], things = [], cars = [], sel = null, hover = null, related = {}, filter = "", query = "";
-  var S = { t: 7, play: !still, speed: .25, cars: true, pay: true, goods: true, clock: 0 };
+  var S = { t: 7, play: !still, speed: .25, cars: true, pay: true, goods: true, clock: 0, slow: true };
   var cam = { x: 0, y: 0, k: 6 }, goal = null, vw = 0, vh = 0, dpr = 1;
 
   /* ---------- helpers ---------- */
@@ -98,6 +98,63 @@
     }
     if (c.party === "clinic" && cam.k > 4) { g.fillStyle = "#e4574c"; var cx = X(x + w / 2, y + d / 2), cy = Y(x + w / 2, y + d / 2, h), u = cam.k * .22; g.fillRect(cx - u * 2.4, cy - u * .7, u * 4.8, u * 1.4); g.fillRect(cx - u * .9, cy - u * 1.9, u * 1.8, u * 3.8); }
   }
+  /* ---------- globe (Mollweide, the same sums as onGlobe in city.go) ---------- */
+  var GW, C0, DEC = -4.8 * Math.PI / 180, RAD = Math.PI / 180, LAND = [], land, coast, zones = {}, shade = document.createElement("canvas"), sx0, sun = [], CSSV = {}, base = document.createElement("canvas"), baseKey = "", nightAt = -9;
+  function rel(lon) { return mod(lon - C0 + 180, 360) - 180; }
+  function moll(lat, dl) { var p = lat * RAD, a = p; if (Math.abs(lat) > 89.9) a = Math.sign(lat) * Math.PI / 2; else for (var i = 0; i < 9; i++) a -= (2 * a + Math.sin(2 * a) - Math.PI * Math.sin(p)) / (2 + 2 * Math.cos(2 * a)); return [GW / 2 * dl / 180 * Math.cos(a), -GW / 4 * Math.sin(a)]; }
+  function meridian(path, dl, back) { for (var i = -90; i <= 90; i += 5) { var q = moll(back ? -i : i, dl); i === -90 && !back ? path.moveTo(q[0], q[1]) : path.lineTo(q[0], q[1]); } }
+  function globe() {
+    land = new Path2D(); coast = new Path2D();
+    LAND.forEach(function (ring) {
+      // Antarctica is stored by distance from the middle of the map; the rest by longitude
+      var was = null, pole = ring.some(function (p) { return p[1] === -90; }), cut = function (p) { return Math.abs(p[0]) === 180; };
+      ring.forEach(function (p, i) {
+        var dl = pole ? p[0] : rel(p[0]); if (!pole && was !== null && Math.abs(dl - was) > 180) dl = was < 0 ? -180 : 180; if (!pole) was = dl;
+        var q = moll(p[1], dl); i ? land.lineTo(q[0], q[1]) : land.moveTo(q[0], q[1]);
+        // no coast where the data is only cut, at 180 degrees and under the pole
+        i && !(cut(p) && cut(ring[i - 1])) ? coast.lineTo(q[0], q[1]) : coast.moveTo(q[0], q[1]);
+      });
+      land.closePath();
+    });
+    T.forEach(function (t) { var z = new Path2D(), m = rel(t.utc * 15); meridian(z, m - 7.5); meridian(z, m + 7.5, true); z.closePath(); zones[t.utc] = z; });
+    var w = shade.width = 300, h = shade.height = 150; sx0 = shade.getContext("2d");
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var sn = clamp((y + .5 - h / 2) / (h / 2), -.999, .999), a = Math.asin(-sn), cl = Math.cos(a), dl = (x + .5 - w / 2) / (w / 2) * 180 / Math.max(.02, cl), la = Math.asin(clamp((2 * a + Math.sin(2 * a)) / Math.PI, -1, 1));
+      sun.push(Math.sin(la) * Math.sin(DEC), Math.cos(la) * Math.cos(DEC), (dl + C0) * RAD);
+    }
+  }
+  // the sun is overhead where it is noon; everything more than a few degrees past sunset is dark
+  function night() {
+    var w = shade.width, n = w * shade.height, im = sx0.createImageData(w, shade.height), noon = (12 - mod(S.t, 24)) * 15 * RAD;
+    for (var i = 0; i < n; i++) { var alt = sun[i * 3] + sun[i * 3 + 1] * Math.cos(sun[i * 3 + 2] - noon), v = clamp((.05 - alt) / .2, 0, 1); im.data[i * 4] = 6; im.data[i * 4 + 1] = 14; im.data[i * 4 + 2] = 38; im.data[i * 4 + 3] = 165 * v * v * (3 - 2 * v); }
+    sx0.putImageData(im, 0, 0);
+  }
+  function drawGlobe() {
+    var k = cam.k, A = GW / 2, B = GW / 4, key = [cam.x, cam.y, k, vw, vh, dpr].join(); if (Math.abs(S.t - nightAt) > .04) { nightAt = S.t; night(); }
+    // the land and lines only change when the camera does
+    if (key !== baseKey) { baseKey = key; base.width = cv.width; base.height = cv.height; var real = g; g = base.getContext("2d"); g.scale(dpr, dpr); g.save(); g.translate(vw / 2 - cam.x * k, vh / 2 - cam.y * k); g.scale(k, k);
+    g.beginPath(); g.ellipse(0, 0, A, B, 0, 0, 7); g.fillStyle = "#4d8fb3"; g.fill(); g.save(); g.clip();
+    g.fillStyle = "#b5c99a"; g.fill(land, "evenodd"); g.strokeStyle = "#4f6b4a"; g.lineWidth = 1 / k; g.stroke(coast);
+    T.forEach(function (t) { g.fillStyle = "#fff3b82e"; g.fill(zones[t.utc]); });
+    g.strokeStyle = "#ffffff55"; g.lineWidth = 1 / k; g.beginPath(); for (var z = -11.5; z < 12; z++) meridian(g, rel(z * 15)); g.stroke();
+    g.setLineDash([3 / k, 4 / k]); g.strokeStyle = "#ffffff3a"; g.beginPath(); g.moveTo(-A, 0); g.lineTo(A, 0); g.stroke(); g.setLineDash([]); g.restore(); g.restore(); g = real; }
+    g.drawImage(base, 0, 0, vw, vh); g.save(); g.translate(vw / 2 - cam.x * k, vh / 2 - cam.y * k); g.scale(k, k); g.save(); g.beginPath(); g.ellipse(0, 0, A, B, 0, 0, 7); g.clip();
+    g.imageSmoothingEnabled = true; g.drawImage(shade, -A, -B, GW, GW / 2); g.restore();
+    g.beginPath(); g.ellipse(0, 0, A, B, 0, 0, 7); g.strokeStyle = CSSV.ink; g.globalAlpha = .55; g.lineWidth = 1.5 / k; g.stroke(); g.globalAlpha = 1; g.restore();
+    // zone names where each band meets the equator-side rim, above and below the globe
+    g.textAlign = "center"; g.textBaseline = "middle";
+    for (var u = -11; u <= 12; u++) {
+      var ours = T.some(function (t) { return t.utc === u; }), dl = rel(u * 15), q = moll(dl < -120 || dl > 120 ? 30 : -62, dl), x = X0(q[0]), y = Y0(q[1]);
+      if (!ours && k * GW < 900 && (u % 3 || T.some(function (t) { return Math.abs(t.utc - u) < 2; }))) continue;
+      var tx = (u < 0 ? "−" : "+") + Math.abs(u); if (ours && k * GW > 1500) tx = "UTC" + tx; g.font = (ours ? "700 13px " : "500 12px ") + CSSV.sans; var w = g.measureText(tx).width + 8;
+      g.fillStyle = ours ? "#fff3b8" : "#0b2c4088"; g.beginPath(); g.roundRect(x - w / 2, y - 9, w, 18, 3); g.fill(); g.fillStyle = ours ? "#3a3206" : "#fff"; g.fillText(tx, x, y + .5);
+    }
+    var s = moll(-4.8, rel((12 - mod(S.t, 24)) * 15)); g.fillStyle = "#ffd84a"; g.strokeStyle = "#fff8d8"; g.lineWidth = 2; g.beginPath(); g.arc(X0(s[0]), Y0(s[1]), 8, 0, 7); g.fill(); g.stroke();
+  }
+  function X0(u) { return (u - cam.x) * cam.k + vw / 2; }
+  function Y0(v) { return (v - cam.y) * cam.k + vh / 2; }
+  function zone(off) { return "UTC" + (off < 0 ? "−" : "+") + Math.abs(off); }
+
   function prepare() {
     var pitch = D.block + D.road;
     D.towns.forEach(function (t, i) { t.i = i; t.e = t.n * pitch + D.road; t.ox = t.x - t.e / 2; t.oy = t.y - t.e / 2; t.homes = []; t.cos = []; t.things = []; T.push(t); });
@@ -181,7 +238,7 @@
     });
   }
   function drawCars(t, l) {
-    var k = cam.k; if (k < 3.5) return;
+    var k = cam.k; if (k < 2.6) return;
     cars.forEach(function (c) {
       if (c.t !== t) return;
       var a = c.p[c.i], b = c.p[c.i + 1]; if (!b) return;
@@ -196,10 +253,9 @@
     D.boats.forEach(function (r) {
       for (var j = 0; j < r.n; j++) {
         var p = mod(S.clock * .022 + j / r.n + rnd(r.i), 1), x = r.a.x + (r.b.x - r.a.x) * p + r.i % 3, y = r.a.y + (r.b.y - r.a.y) * p - r.i % 3, k = cam.k;
-        var flip = (r.b.x - r.b.y) < (r.a.x - r.a.y) ? -1 : 1, px = X(x, y), py = Y(x, y, -.9), u = Math.max(k, 3.2);
-        g.fillStyle = "#ffffff55"; g.beginPath(); g.ellipse(px - flip * u * 1.1, py + u * .1, u * 1.5, u * .28, 0, 0, 7); g.fill();
-        poly([px - u * 1.2, py - u * .5, px + u * 1.2, py - u * .5, px + flip * u * (flip > 0 ? .8 : .8), py + u * .15, px - flip * u * 1, py + u * .15], "#23323c");
-        ["#f08a24", "#e9eef0", "#2f86dd"].forEach(function (c, i) { g.fillStyle = c; g.fillRect(px - u * .8 + i * u * .5, py - u * .95, u * .46, u * .46); });
+        var px = X(x, y), lift = Math.sin(p * Math.PI) * 22, py = Y(x, y, lift), nx = X(r.b.x, r.b.y) - X(r.a.x, r.a.y), ny = Y(r.b.x, r.b.y) - Y(r.a.x, r.a.y), u = clamp(k * 1.1, 4, 9);
+        g.fillStyle = "#0003"; g.beginPath(); g.ellipse(px, Y(x, y), u * .9, u * .4, 0, 0, 7); g.fill();
+        g.save(); g.translate(px, py); g.rotate(Math.atan2(ny, nx)); g.fillStyle = "#fff"; g.strokeStyle = "#23323c"; g.lineWidth = .8; g.beginPath(); [[1.3, 0], [.3, .2], [-.4, 1.1], [-.7, 1.1], [-.3, .2], [-1, .2], [-1.3, .55], [-1.3, -.55], [-1, -.2], [-.3, -.2], [-.7, -1.1], [-.4, -1.1], [.3, -.2]].forEach(function (q, i) { i ? g.lineTo(q[0] * u, q[1] * u) : g.moveTo(q[0] * u, q[1] * u); }); g.closePath(); g.fill(); g.stroke(); g.restore();
       }
     });
   }
@@ -240,44 +296,133 @@
     });
   }
   function labels() {
-    var used = [], put = function (text, x, y, o) {
-      g.font = (o.b ? "600 " : "500 ") + o.s + "px Barlow, sans-serif"; var w = g.measureText(text).width + 14 + (o.dot ? 11 : 0), h = o.s + 8, r = [x - w / 2, y - h, w, h];
+    var used = [], edge = mapRight(), put = function (text, x, y, o) {
+      g.font = (o.b ? "600 " : "500 ") + o.s + "px " + CSSV.sans; var w = g.measureText(text).width + 14 + (o.dot ? 11 : 0), h = o.s + 8, r = [x - w / 2, y - h, w, h];
+      if (o.force && x > 0 && x < edge) r[0] = clamp(r[0], 4, edge - w - 4);
       if (r[0] + w < 0 || r[0] > vw || y < 0 || r[1] > vh || !o.force && used.some(function (u) { return r[0] < u[0] + u[2] + 2 && r[0] + w + 2 > u[0] && r[1] < u[1] + u[3] + 2 && r[1] + h + 2 > u[1]; })) return;
       used.push(r); g.fillStyle = o.bg; g.beginPath(); g.roundRect(r[0], r[1], w, h, 4); g.fill(); if (o.dot) { g.fillStyle = o.dot; g.beginPath(); g.roundRect(r[0] + 6, y - h / 2 - 4, 8, 8, 2); g.fill(); }
       g.fillStyle = o.ink; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(text, r[0] + 7 + (o.dot ? 11 : 0), y - h / 2 + .5);
     };
     var top = function (c) { return [X(c.wx + c.w / 2, c.wy + c.d / 2), Y(c.wx + c.w / 2, c.wy + c.d / 2, c.top) - 5]; };
-    D.incidents.forEach(function (i) { if (S.t >= i.start && S.t < i.end) { var p = top(by[i.at]); put(i.title, p[0], p[1] - 24, { s: 13, b: 1, bg: "#c6281c", ink: "#fff" }); } });
+    var down = {}; D.incidents.forEach(function (i) { if (live(i)) down[i.at] = 1; });
     var order = D.companies.slice().sort(function (a, b) { var v = function (c) { return (c === sel ? 90 : c === hover ? 80 : 0) + (sel && related[c.id] ? 20 : 0) + (c.group === "provider" ? 10 : 0) + c.size; }; return v(b) - v(a); });
     order.forEach(function (c) {
       var hot = c === sel || c === hover; if (!hot && (sel ? !related[c.id] : (filter || query) && !shown(c))) return;
-      if (!hot && !(sel && related[c.id] && cam.k > 4) && !((filter || query) && cam.k > 5) && c.group !== "provider" && cam.k < (c.size === 3 ? 9 : c.size === 2 ? 12 : 15)) return;
-      if (c.group === "provider" && cam.k < 3.4 && !hot) return;
+      if (!hot && !down[c.id] && !(sel && related[c.id] && cam.k > 4) && !((filter || query) && cam.k > 5) && c.group !== "provider" && cam.k < (c.size === 3 ? 9 : c.size === 2 ? 12 : 15)) return;
+      if (c.group === "provider" && cam.k < 1.7 && !hot && !down[c.id]) return;
       var p = top(c), pr = c.group === "provider";
-      put(c.name, p[0], p[1], { s: 13, b: pr || hot, bg: c === sel ? "#ffc53d" : pr ? "#14364f" : "#ffffffee", ink: pr && c !== sel ? "#fff" : "#10222e", dot: pr ? "" : GROUP[c.group][1] });
+      put(c.name, p[0], p[1], { s: 13, b: pr || hot, bg: c === sel ? "#ffc53d" : down[c.id] ? "#c6281c" : pr ? "#14364f" : "#ffffffee", ink: (pr || down[c.id]) && c !== sel ? "#fff" : "#10222e", dot: pr ? "" : GROUP[c.group][1] });
     });
-    if (cam.k < 15) T.forEach(function (t) { var e = t.e + 3.4; put(t.name + "  " + local(t.utc), X(t.ox + e, t.oy + e), Y(t.ox + e, t.oy + e) + 26, { s: small.matches ? 14 : 16, b: 1, bg: "#0b4664dd", ink: "#fff" }); });
+    if (cam.k < 15) T.forEach(function (t) {
+      var e = t.e + 3.4, x = X(t.ox + e, t.oy + e), y = Y(t.ox + e, t.oy + e) + 26, o = { s: small.matches ? 12 : 16, b: 1, force: 1, bg: CSSV.blue, ink: CSSV.on }, time = local(t.utc) + " (" + zone(t.utc) + ")";
+      if (!small.matches) return put(t.name + "  " + time, x, y, o);
+      if (t.lat > 30) y = Y(t.ox, t.oy) - 22; // over the island, or London's would cover Kinshasa
+      put(t.name, x, y, o); put(time, x, y + 18, o);
+    });
+  }
+
+  /* ---------- incident banners and the replay beside the map ---------- */
+  function replayLink(i, cls) { return "<a href='incidents.html#world=" + esc(i.world) + "&inc=" + esc(i.id) + "' data-replay" + (cls ? " class=" + cls : "") + ">View in replay</a>"; }
+  var flags = {};
+  function banners() {
+    var r = clear(), put = [], box = $("banners"), want = {};
+    D.incidents.forEach(function (i, n) {
+      var on = live(i), id = i.world + i.id; if (!on && !(over[id] > S.clock)) return;
+      want[id] = 1; var c = by[i.at], f = flags[id];
+      if (!f) {
+        f = flags[id] = document.createElement("div"); f.className = "flag"; f.setAttribute("role", "status");
+        f.innerHTML = "<b>" + esc(i.title) + "</b><button class=who data-go='" + esc(i.at) + "'>" + esc(c.name) + "</button><p></p><i class=left><i></i></i>" + (i.replay ? replayLink(i, "btn") : "");
+        box.appendChild(f); f.n = n;
+      }
+      f.classList.toggle("over", !on);
+      text(f.children[2], on ? (i.replay ? (i.fails >= 1 ? "Everything is failing" : Math.round(i.fails * 100) + "% of requests failing") + ", until " : "Down until ") + hhmm(i.end) + " UTC" : "Fixed at " + hhmm(i.end) + " UTC");
+      if (!f.h) { f.w = f.offsetWidth; f.h = f.offsetHeight; }
+      f.children[3].firstChild.style.transform = "scaleX(" + (on ? (i.end - S.t) / (i.end - i.start) : 0) + ")";
+      var x = X(c.wx + c.w / 2, c.wy + c.d / 2), y = Y(c.wx + c.w / 2, c.wy + c.d / 2, c.top) - 42, bx = clamp(x - f.w / 2, r.l + 8, r.r - f.w - 8), by2 = clamp(y - f.h, r.t + 8, r.b - f.h - 8);
+      f.at = { x: bx, y: by2, px: x - bx, far: Math.abs(by2 - (y - f.h)) > 2 || x < bx + 12 || x > bx + f.w - 12 }; put.push(f);
+    });
+    for (var id in flags) if (!want[id]) { flags[id].remove(); delete flags[id]; }
+    // a phone has no room over the buildings: they stack under the header instead
+    if (small.matches) { var y = r.t + 8; put.sort(function (a, b) { return a.n - b.n; }).forEach(function (f) { f.style.transform = "translate(8px," + Math.round(y) + "px)"; f.classList.add("far"); y += f.offsetHeight + 6; }); return; }
+    // two at once: the higher one moves up, or to the side if there is no room above
+    put.sort(function (a, b) { return b.at.y - a.at.y; });
+    put.forEach(function (f, n) {
+      var a = f.at, y0 = a.y, hit, tries = 0, over = function (o) { return o.at.x < a.x + f.w + 6 && a.x < o.at.x + o.w + 6 && o.at.y < a.y + f.h + 6 && a.y < o.at.y + o.h + 6; };
+      while ((hit = put.slice(0, n).find(over)) && tries++ < 9) {
+        a.far = true; a.y = hit.at.y - f.h - 8;
+        if (a.y < r.t + 8) { a.y = y0; a.x = hit.at.x + hit.w + 8; if (a.x + f.w > r.r) a.x = hit.at.x - f.w - 8; }
+      }
+      f.style.transform = "translate(" + Math.round(f.at.x) + "px," + Math.round(f.at.y) + "px)"; f.style.setProperty("--px", f.at.px + "px"); f.classList.toggle("far", f.at.far);
+    });
+  }
+  // The map and the replay beside it keep one clock between them, the replay's, unless the reader takes them apart.
+  // Then the map stands still, all of it, and the replay goes at its own pace.
+  var wasPlaying = false, sync = true;
+  function beside() { return document.body.classList.contains("replaying"); }
+  function showSync() {
+    document.body.classList.toggle("apart", beside() && !sync);
+    document.querySelectorAll("[data-sync]").forEach(function (b) { b.setAttribute("aria-pressed", String((b.dataset.sync === "1") === sync)); });
+  }
+  function setSync(on, play) {
+    sync = on; showSync(); if (!on) playing(false);
+    var r = $("rframe").contentWindow.replay; if (r) r.joined(play); chrome();
+  }
+  function press() { // the map's own play button, and the space bar
+    if (!beside()) return playing(!S.play); if (!sync) return setSync(true, true);
+    var r = $("rframe").contentWindow.replay; if (r) r.play(!S.play);
+  }
+  function seekTo(t) {
+    over = {}; var r = beside() && sync && $("rframe").contentWindow.replay;
+    if (r && r.seek(t * 60)) return; if (r) setSync(false); // past the end of that replay: the map goes there without it
+    S.t = t; chrome();
+  }
+  function ended(was) { D.incidents.forEach(function (i) { if (was >= i.start && was < i.end && S.t >= i.end && S.t - was < 1) over[i.world + i.id] = S.clock + 8; }); }
+  window.worldMap = { // what the replay asks of the map, in minutes; it is there only while they are together
+    together: function () { return beside() && sync; },
+    follow: function (t, on) { var was = S.t; S.t = Math.min(t / 60, D.hours - .001); if (S.t < was) over = {}; ended(was); S.slowed = S.slow && D.incidents.some(live); if (S.play !== on) playing(on); },
+    // other worlds' incidents slow the clock too, and it stops at their starts
+    rate: function (t, world, most) { return !S.slow ? most : D.incidents.reduce(function (v, i) { return i.world !== world && t >= i.start * 60 && t < i.end * 60 ? Math.min(v, (i.end - i.start) * 60 / HOLD) : v; }, most); },
+    next: function (t, to) { D.incidents.forEach(function (i) { var s = i.start * 60; if (s > t && s < to) to = s; }); return to; }
+  };
+  function shift(change) { // keep what is in the middle of the map in the middle when a panel opens or shuts
+    var a = clear(), whole = !sel && cam.k * GW < (a.r - a.l) * 1.15; change(); var b = clear();
+    if (whole) world(); else { var c = goal || cam; goal = { x: c.x - ((b.l + b.r) - (a.l + a.r)) / 2 / c.k, y: c.y, k: c.k }; }
+  }
+  function openReplay(href) {
+    var f = $("rframe"), open = document.body.classList.contains("replaying"), url = new URL(href, location.href);
+    if (!f.src) f.src = url.href; else f.contentWindow.location.replace(url.href);
+    $("rfull").href = url.href; if (open) return;
+    wasPlaying = S.play; playing(false); $("replay").inert = false; shift(function () { document.body.classList.add("replaying"); }); showSync(); $("rclose").focus({ preventScroll: true });
+  }
+  function closeReplay() {
+    if (!document.body.classList.contains("replaying")) return;
+    $("rframe").contentWindow.postMessage("pause", location.origin); $("replay").inert = true;
+    shift(function () { document.body.classList.remove("replaying", "apart"); }); if (wasPlaying) playing(true); cv.focus({ preventScroll: true });
   }
   function hhmm(h) { h = mod(h, 24); var m = Math.floor(h * 60 + .01); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
   function local(off) { return hhmm(S.t + off); }
 
   /* ---------- frame ---------- */
-  var last = 0, chromeAt = 0;
+  var last = 0, chromeAt = 0, HOLD = 30, over = {};
+  function live(i) { return S.t >= i.start && S.t < i.end; }
   function frame(ms) {
     requestAnimationFrame(frame);
     if (!D || document.hidden || small.matches && ms - last < 30) return;
     var dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
-    if (S.play) { S.t = mod(S.t + dt * S.speed, D.hours); }
-    if (S.play || !still) S.clock += dt;
-    if (S.play) traffic(dt);
+    if (S.play && !worldMap.together()) {
+      var was = S.t, on = D.incidents.filter(live); S.slowed = false;
+      var rate = on.reduce(function (v, i) { var m = (i.end - i.start) / HOLD; if (S.slow && m < v) { S.slowed = true; return m; } return v; }, S.speed);
+      var to = S.t + dt * rate; // stop at the start of the next incident, or a short one could pass between two frames
+      D.incidents.forEach(function (i) { if (i.start > S.t && i.start < to) to = i.start; });
+      S.t = to < D.hours ? to : mod(to, D.hours); // mod rounds, and a start rounded down would never begin
+      if (S.t >= was) ended(was);
+    }
+    if (S.play) { S.clock += dt; traffic(dt); } // paused is paused: boats, planes and smoke too
     if (goal) { var f = still ? 1 : 1 - Math.pow(.002, dt), n = 0; ["x", "y", "k"].forEach(function (a) { cam[a] += (goal[a] - cam[a]) * f; n += Math.abs(goal[a] - cam[a]) / (a === "k" ? .05 : .05); }); if (n < 1) goal = null; }
-    draw(); if (ms - chromeAt > 200) { chromeAt = ms; chrome(); }
+    draw(); if (ms - chromeAt > (worldMap.together() ? 90 : 200)) { chromeAt = ms; chrome(); }
   }
   function draw() {
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = "#1f7391"; g.fillRect(0, 0, vw, vh);
-    g.strokeStyle = "#ffffff1c"; g.lineWidth = 1.5; g.beginPath();
-    for (var i = 0; i < 90; i++) { var wx = (rnd(i) - .5) * 260, wy = (rnd(i + 200) - .5) * 150, px = (wx - cam.x) * cam.k + vw / 2, py = (wy - cam.y) * cam.k + vh / 2, w = cam.k * (1 + rnd(i + 5)); g.moveTo(px - w, py); g.quadraticCurveTo(px - w / 2, py - w * .3, px, py); g.quadraticCurveTo(px + w / 2, py - w * .3, px + w, py); }
-    g.stroke(); boats();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = CSSV.space; g.fillRect(0, 0, vw, vh); drawGlobe();
     things.forEach(function (t) {
       var l = light(t.utc); ground(t, l); drawCars(t, l); var k = cam.k;
       t.things.forEach(function (o) {
@@ -285,7 +430,7 @@
         if (c) building(c, l); else if (o.tree) tree(x, y, o.tree, l); else house(x, y, o.w, o.d, l, o.house);
       });
     });
-    flows(); trouble(); labels();
+    boats(); flows(); trouble(); labels(); banners();
   }
   function pickAt(mx, my) {
     for (var i = things.length - 1; i >= 0; i--) for (var j = things[i].things.length - 1; j >= 0; j--) {
@@ -298,17 +443,24 @@
   }
 
   /* ---------- camera ---------- */
+  function mapRight() { return document.body.classList.contains("replaying") ? vw / 2 : vw; }
   function clear() { // the part of the screen no panel covers
-    var r = { l: 0, r: vw, t: $("top").getBoundingClientRect().bottom, b: $("bar").getBoundingClientRect().top }, d = $("dir").getBoundingClientRect(), c = $("card").getBoundingClientRect();
+    var r = { l: 0, r: mapRight(), t: $("top").getBoundingClientRect().bottom, b: $("bar").getBoundingClientRect().top }, d = $("dir").getBoundingClientRect(), c = $("card").getBoundingClientRect();
     if (vw > 1000 && d.width) r.l = d.right; if (c.width) { if (vw > 700) r.r = c.left; else r.b = Math.min(r.b, c.top); }
     return r;
   }
-  function look(x, y, k, jump) { var r = clear(); k = clamp(k, 1.2, 46); goal = { x: x - ((r.l + r.r) / 2 - vw / 2) / k, y: y - ((r.t + r.b) / 2 - vh / 2) / k, k: k }; if (jump) { cam = goal; goal = null; } }
+  function look(x, y, k, jump) { var r = clear(); k = clamp(k, .5, 46); goal = { x: x - ((r.l + r.r) / 2 - vw / 2) / k, y: y - ((r.t + r.b) / 2 - vh / 2) / k, k: k }; if (jump) { cam = goal; goal = null; } }
   function fit(list, jump) {
     var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, r = clear(); list.forEach(function (t) { var cx = t.x - t.y, cy = (t.x + t.y) / 2, e = t.e + 3; x0 = Math.min(x0, cx - e); x1 = Math.max(x1, cx + e); y0 = Math.min(y0, cy - e / 2 - 7); y1 = Math.max(y1, cy + e / 2 + 5); });
     look((x0 + x1) / 2, (y0 + y1) / 2, Math.min((r.r - r.l) / (x1 - x0), (r.b - r.t) / (y1 - y0)), jump);
   }
-  function zoom(f, mx, my) { var k = clamp(cam.k * f, 1.2, 46); mx = mx == null ? vw / 2 : mx; my = my == null ? vh / 2 : my; cam.x += (mx - vw / 2) * (1 / cam.k - 1 / k); cam.y += (my - vh / 2) * (1 / cam.k - 1 / k); cam.k = k; goal = null; }
+  function world(jump) { var r = clear(); look(0, 0, Math.min((r.r - r.l - 24) / GW, (r.b - r.t - 30) / (GW / 2)), jump); }
+  function zoom(f, mx, my) { var k = clamp(cam.k * f, .5, 46); mx = mx == null ? vw / 2 : mx; my = my == null ? vh / 2 : my; cam.x += (mx - vw / 2) * (1 / cam.k - 1 / k); cam.y += (my - vh / 2) * (1 / cam.k - 1 / k); cam.k = k; goal = null; }
+  function theme(n) {
+    document.documentElement.dataset.theme = n; try { localStorage.setItem("supaverse.theme", n); } catch (e) {}
+    document.querySelectorAll("#themes button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.th === n)); });
+    var c = getComputedStyle(document.documentElement); ["ink", "blue", "on", "space", "sans"].forEach(function (k) { CSSV[k] = c.getPropertyValue("--" + k).trim(); });
+  }
   function size() { vw = innerWidth; vh = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = vw * dpr; cv.height = vh * dpr; }
 
   /* ---------- panels ---------- */
@@ -318,7 +470,7 @@
   function go(id, text) { return "<button class=go data-go='" + esc(id) + "'>" + esc(text || by[id].name) + "</button>"; }
   function chart(vals) {
     var m = Math.max.apply(0, vals) || 1, p = vals.map(function (v, i) { return (i / 167 * 300).toFixed(1) + "," + (56 - v / m * 50).toFixed(1); }).join(" ");
-    return "<svg viewBox='0 0 300 62' preserveAspectRatio=none role=img aria-label='Hour by hour over the week'><polygon points='0,58 " + p + " 300,58' fill='#cfe2f1'/><polyline points='" + p + "' fill=none stroke='#0a5a9c' stroke-width=1.5 vector-effect=non-scaling-stroke /><line id=hand y1=0 y2=62 stroke='#c6281c' stroke-width=2 vector-effect=non-scaling-stroke /></svg><div class=days>" + DAYS.map(function (d) { return "<span>" + d + "</span>"; }).join("") + "</div>";
+    return "<svg viewBox='0 0 300 62' preserveAspectRatio=none role=img aria-label='Hour by hour over the week'><polygon points='0,58 " + p + " 300,58' fill='var(--tint)'/><polyline points='" + p + "' fill=none stroke='var(--blue)' stroke-width=1.5 vector-effect=non-scaling-stroke /><line id=hand y1=0 y2=62 stroke='#c6281c' stroke-width=2 vector-effect=non-scaling-stroke /></svg><div class=days>" + DAYS.map(function (d) { return "<span>" + d + "</span>"; }).join("") + "</div>";
   }
   function links(l, n) { var li = l.map(function (x) { return "<li>" + go(x.to) + " <span>" + esc(x.for) + "</span></li>"; }); return "<ul>" + li.slice(0, n).join("") + "</ul>" + (li.length > n ? "<details class=more><summary>" + (li.length - n) + " more</summary><ul>" + li.slice(n).join("") + "</ul></details>" : ""); }
   function incs(f) { return D.incidents.filter(f).map(function (i) { return "<li><button class=go data-t='" + i.start + "' data-at='" + esc(i.at) + "'>" + esc(i.title) + "</button> <span>" + when(i.start) + "</span></li>"; }).join(""); }
@@ -326,11 +478,11 @@
     var c = sel, h = ""; $("card").className = c ? "" : "idle";
     if (!c) {
       var hubs = D.companies.filter(function (c) { return c.customers.length; });
-      h = "<button class='x idlex' aria-label=Close>&times;</button><h2>One world, " + D.companies.length + " organisations</h2><p class=sub>Each island is a time zone. Choose a building, or a name in the directory.</p><div class=two>" +
+      h = "<button class='x idlex' aria-label=Close>&times;</button><h2>One world, " + D.companies.length + " organisations</h2><p class=sub>Each island is a city in its own time zone. Choose a building, or a name in the directory.</p><div class=two>" +
         hubs.map(function (p) { return "<div><p class=big data-sum='" + esc(p.id) + "'></p><p>" + (p.customers[0].unit === "money" ? "attempted this hour through " : "requests this hour to ") + go(p.id) + "</p></div>"; }).join("") + "</div><div id=live></div>" +
-        "<h3>Busiest right now</h3><ul id=busiest></ul><h3>Outages this week</h3><ul>" + incs(function (i) { return i.replay; }) + "</ul><p class=note><a href='incidents.html'>Open the incident replay</a><br><button class=go id=what>What is real here, and what is made up?</button></p>";
+        "<h3>Busiest right now</h3><ul id=busiest></ul><h3>Outages this week</h3><ul>" + incs(function (i) { return i.replay; }) + "</ul><p class=note><a href='incidents.html' data-replay>Open the incident replay</a><br><button class=go id=what>What is real here, and what is made up?</button></p>";
     } else {
-      h = "<button class=x aria-label='Close'>&times;</button><h2>" + esc(c.name) + "</h2><p class=sub><i class=dot style='--c:" + GROUP[c.group][1] + "'></i>" + esc(c.trade) + (c.owner ? ", run by " + esc(c.owner) : "") + "</p><p class=addr>" + esc(c.address) + "</p><p class=state id=state></p><div id=live></div>";
+      h = "<button class=x aria-label='Close'>&times;</button><h2>" + esc(c.name) + "</h2><p class=sub><i class=dot style='--c:" + GROUP[c.group][1] + "'></i>" + esc(c.trade) + (c.owner ? ", run by " + esc(c.owner) : "") + "</p><p class=addr>" + esc(c.address) + "</p>" + (c.party === "gateway" ? "<p class=sub>When a shopper pays by card, the shop sends the payment here. The gateway asks the card network, then tells the shop yes or no.</p>" : "") + "<p class=state id=state></p><div id=live></div>";
       if (c.volume) h += "<div class=two><div><p class=big id=vol></p><p>" + (c.unit === "money" ? "attempted this hour" : "requests this hour") + "</p></div><div><p class=big id=sales></p><p>" + (c.unit === "money" ? "sales, at about " + money(c.ticket) + " each" : "times its average hour") + "</p></div></div>" + chart(c.volume);
       if (c.customers.length) { var tot = D.sum[c.id]; h += "<div class=two><div><p class=big data-sum='" + esc(c.id) + "'></p><p>" + (c.customers[0].unit === "money" ? "attempted this hour" : "requests this hour") + "</p></div><div><p class=big>" + c.customers.length + "</p><p>customers</p></div></div>" + chart(tot); }
       h += "<h3>" + (c.party === "clinic" ? "What its staff rely on" : "What it sells") + "</h3><ul>" + c.sells.map(function (s) { return "<li class=price>" + esc(s.n) + (s.p ? "<b>" + money(s.p) + "</b>" : "") + "</li>"; }).join("") + "</ul>";
@@ -345,7 +497,7 @@
       if (c.customers.length) h += "<h3>Biggest customers</h3>" + links(c.customers.slice().sort(function (a, b) { return b.mean - a.mean; }).map(function (x) { return { to: x.id, for: x.trade + ", " + x.t.name }; }), 5);
       if (c.systems) h += "<h3>Systems it runs</h3><p>" + c.systems.map(esc).join(", ") + "</p>";
       var mine = incs(function (i) { return i.at === c.id; }); if (mine) h += "<h3>Outages this week</h3><ul>" + mine + "</ul>";
-      if (D.incidents.some(function (i) { return i.at === c.id && i.replay; })) h += "<p><a href='incidents.html#world=" + esc(c.world) + "'>Open the incident replay</a></p>";
+      if (D.incidents.some(function (i) { return i.at === c.id && i.replay; })) h += "<p><a href='incidents.html#world=" + esc(c.world) + "' data-replay>Open the incident replay</a></p>";
       h += "<p class=note>" + (c.persona ? "From the world: " + esc(c.persona.toLowerCase()) + ", its hourly volume and who it runs on. Made up for this map: line of business, name, address, products and suppliers." : "From the world: its name, systems and outages. Made up for this map: the address.") + "</p>";
     }
     $("card").innerHTML = h; $("card").scrollTop = 0; chrome();
@@ -353,16 +505,16 @@
   function text(e, s) { if (e && e.textContent !== s) e.textContent = s; }
   function chrome() {
     var h = Math.floor(S.t);
-    var ck = "<b>" + DAYS[Math.floor(S.t / 24)] + " " + hhmm(S.t) + "</b><span>UTC</span>"; if ($("clock").innerHTML !== ck) $("clock").innerHTML = ck;
+    var ck = "<b>" + DAYS[Math.floor(S.t / 24)] + " " + hhmm(S.t) + "</b><span>UTC" + (!S.play ? ", paused" : S.slowed ? ", slowed" : "") + "</span>"; if ($("clock").innerHTML !== ck) $("clock").innerHTML = ck;
     if (document.activeElement !== $("seek") || S.play) $("seek").value = S.t;
-    T.forEach(function (t) { var l = light(t.utc); text(t.el, local(t.utc) + (l > .8 ? ", day" : l < .2 ? ", night" : mod(S.t + t.utc, 24) < 12 ? ", dawn" : ", dusk")); });
+    T.forEach(function (t) { var l = light(t.utc); text(t.el, local(t.utc) + " (" + zone(t.utc) + ")" + (l > .8 ? ", day" : l < .2 ? ", night" : mod(S.t + t.utc, 24) < 12 ? ", dawn" : ", dusk")); });
     document.querySelectorAll("[data-sum]").forEach(function (e) { var p = by[e.dataset.sum], v = D.sum[p.id][h]; text(e, p.customers[0].unit === "money" ? money(v) : count(v)); });
     var hand = $("hand"); if (hand) { hand.setAttribute("x1", S.t / 168 * 300); hand.setAttribute("x2", S.t / 168 * 300); }
     var live = D.incidents.filter(function (i) { return S.t >= i.start && S.t < i.end && (!sel || i.at === sel.id || i.hits === sel.id || i.hits === sel.provider); });
-    var lh = live.map(function (i) { return "<div class=alert><b>" + esc(i.title) + "</b>" + esc(by[i.at].name) + ", until " + when(i.end) + ". " + (i.replay ? (i.fails >= 1 ? "Every attempt at " : "About " + Math.round(i.fails * 100) + "% of attempts at ") + esc(by[i.hits].name) + (i.fails >= 1 ? " fails." : " fail.") : "") + (i.replay ? " <a href='incidents.html#world=" + esc(i.world) + "&inc=" + esc(i.id) + "'>Replay it</a>" : "") + "</div>"; }).join("");
+    var lh = live.map(function (i) { return "<div class=alert><b>" + esc(i.title) + "</b>" + esc(by[i.at].name) + ", until " + when(i.end) + ". " + (i.replay ? (i.fails >= 1 ? "Every attempt at " : "About " + Math.round(i.fails * 100) + "% of attempts at ") + esc(by[i.hits].name) + (i.fails >= 1 ? " fails." : " fail.") : "") + (i.replay ? " " + replayLink(i) : "") + "</div>"; }).join("");
     if ($("live") && $("live").dataset.k !== lh) { $("live").dataset.k = lh; $("live").innerHTML = lh; }
     if (sel) {
-      var b = busy(sel); text($("state"), local(sel.t.utc) + " there" + (sel.volume ? ", " + (b < .35 ? "quiet" : b < 1.2 ? "steady" : "busy") : ""));
+      var b = busy(sel); text($("state"), local(sel.t.utc) + " in " + sel.t.name + " (" + zone(sel.t.utc) + ")" + (sel.volume ? ", " + (b < .35 ? "quiet" : b < 1.2 ? "steady" : "busy") : ""));
       if (sel.volume) { var v = sel.volume[h]; text($("vol"), sel.unit === "money" ? money(v) : count(v)); text($("sales"), sel.unit === "money" ? count(v / sel.ticket) : b.toFixed(1) + "×"); }
     } else if ($("busiest")) {
       var k = D.companies.filter(function (c) { return c.volume; }).sort(function (a, b) { return busy(b) - busy(a); }).slice(0, 3).map(function (c) { return "<li>" + go(c.id) + " <span>" + esc(c.t.name) + "</span></li>"; }).join("");
@@ -374,12 +526,15 @@
     $("list").innerHTML = h || "<p>Nothing matches. Try a street, a product such as “bread”, or a trade.</p>";
   }
   function choose(id, move) {
-    sel = id ? by[id] : null; related = {}; document.body.classList.remove("dir", "world"); $("dirbtn").setAttribute("aria-expanded", "false");
+    sel = id ? by[id] : null; related = {}; document.body.classList.remove("dir", "world"); $("mdir").setAttribute("aria-expanded", "false");
     if (sel) { related[sel.id] = 1; if (sel.provider) related[sel.provider] = 1; [sel.buys, sel.buyers, sel.depends].forEach(function (l) { (l || []).forEach(function (x) { related[x.to] = 1; }); }); sel.customers.forEach(function (c) { related[c.id] = 1; }); D.companies.forEach(function (o) { (o.depends || []).forEach(function (d) { if (d.to === sel.id) related[o.id] = 1; }); }); }
     panel(); document.querySelectorAll("#list [data-go]").forEach(function (b) { if (b.dataset.go === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
     if (sel && (move || small.matches)) look(sel.wx - sel.wy + (sel.w - sel.d) / 2, (sel.wx + sel.wy + sel.w) / 2 - sel.top / 2, Math.max(cam.k, move ? (small.matches ? 13 : 16) : cam.k));
   }
-  function outage(t, at) { S.t = t + .02; $("speed").value = "0.0667"; S.speed = .0667; choose(at, true); }
+  function outage(t, at) {
+    var i = D.incidents.find(function (i) { return i.start === t && i.at === at; }); choose(at, true);
+    if (worldMap.together() && i && i.replay) openReplay("incidents.html#world=" + i.world + "&inc=" + i.id); else seekTo(t);
+  }
   function playing(p) { S.play = p; text($("play"), p ? "Pause" : "Play"); $("play").setAttribute("aria-label", p ? "Pause" : "Play"); }
 
   /* ---------- input ---------- */
@@ -396,46 +551,63 @@
     var up = function (e) { if (!P[e.pointerId]) return; delete P[e.pointerId]; gap = 0; cv.classList.remove("drag"); if (e.type === "pointerup" && moved < 8) { var c = pickAt(e.clientX, e.clientY); choose(c && c.id); } };
     cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up); cv.addEventListener("pointerleave", function () { hover = null; });
     cv.addEventListener("wheel", function (e) { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * .0022), e.clientX, e.clientY); }, { passive: false });
-    $("zin").onclick = function () { zoom(1.5); }; $("zout").onclick = function () { zoom(1 / 1.5); }; $("zfit").onclick = function () { choose(null); fit(T); };
-    $("play").onclick = function () { playing(!S.play); };
-    $("seek").oninput = function () { S.t = +this.value; chrome(); };
+    $("zin").onclick = function () { zoom(1.5); }; $("zout").onclick = function () { zoom(1 / 1.5); }; $("zfit").onclick = function () { choose(null); world(); };
+    $("play").onclick = press;
+    document.querySelectorAll("[data-sync]").forEach(function (b) { b.onclick = function () { setSync(b.dataset.sync === "1", $("rframe").contentWindow.replay && $("rframe").contentWindow.replay.on()); }; }); $("rejoin").onclick = function () { setSync(true, true); };
+    $("seek").oninput = function () { seekTo(+this.value); };
     $("speed").onchange = function () { S.speed = +this.value; };
     $("layers").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; var l = b.dataset.l; S[l] = !S[l]; b.setAttribute("aria-pressed", S[l]); };
     $("q").oninput = function () { query = this.value.trim().toLowerCase(); directory(); };
-    $("groups").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; filter = filter === b.dataset.g ? "" : b.dataset.g; this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.g === filter); }); directory(); if (sel && filter) { var open = document.body.classList.contains("dir"); choose(null); document.body.classList.toggle("dir", open); $("dirbtn").setAttribute("aria-expanded", String(open)); } };
-    $("ovbtn").onclick = function () { var w = !document.body.classList.contains("world"); choose(null); document.body.classList.toggle("world", w); };
+    $("groups").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; filter = filter === b.dataset.g ? "" : b.dataset.g; this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.g === filter); }); directory(); if (sel && filter) { var open = document.body.classList.contains("dir"); choose(null); document.body.classList.toggle("dir", open); $("mdir").setAttribute("aria-expanded", String(open)); } };
     // marks can sit closer together than a fingertip: take the nearest one
     $("marks").onclick = function (e) {
       if (!e.detail || !D.incidents.length) return; // the keyboard has already chosen a mark
       e.stopPropagation(); var r = this.getBoundingClientRect(), h = (e.clientX - r.left) / r.width * D.hours, best = D.incidents.reduce(function (a, b) { return Math.abs(b.start - h) < Math.abs(a.start - h) ? b : a; });
       if (Math.abs(best.start - h) / D.hours * r.width < 24) outage(best.start, best.at);
     };
-    $("dirbtn").onclick = function () { var o = document.body.classList.toggle("dir"); this.setAttribute("aria-expanded", o); };
     document.addEventListener("click", function (e) {
       var b = e.target.closest("[data-go],[data-t],[data-town],.x,#what,#bye"); if (!b) return;
       if (b.dataset.go) choose(b.dataset.go, true);
       else if (b.dataset.t) outage(+b.dataset.t, b.dataset.at);
       else if (b.dataset.town) { choose(null); fit([T[b.dataset.town]]); }
-      else if (b.id === "what") $("about").showModal(); else if (b.id === "bye") $("about").close(); else choose(null);
+      else if (b.id === "what") $("about").showModal(); else if (b.id === "bye") $("about").close(); else { var w = !sel; choose(null); if (w) world(); }
     });
     document.addEventListener("keydown", function (e) {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $("about").open) return;
       var s = 60 / cam.k, k = e.key;
-      if (k === " " && e.target.tagName !== "BUTTON" && e.target.tagName !== "SUMMARY") { e.preventDefault(); playing(!S.play); } else if (k === "Escape") choose(null); else if (k === "+" || k === "=") zoom(1.3); else if (k === "-") zoom(1 / 1.3);
+      if (k === " " && e.target.tagName !== "BUTTON" && e.target.tagName !== "SUMMARY") { e.preventDefault(); press(); } else if (k === "Escape") { if (sel || !document.body.classList.contains("replaying")) choose(null); else closeReplay(); } else if (k === "+" || k === "=") zoom(1.3); else if (k === "-") zoom(1 / 1.3);
       else if (e.target === cv || e.target === document.body) { if (k === "ArrowLeft") cam.x -= s; else if (k === "ArrowRight") cam.x += s; else if (k === "ArrowUp") cam.y -= s; else if (k === "ArrowDown") cam.y += s; }
     });
-    addEventListener("resize", size);
+    addEventListener("resize", function () { size(); for (var id in flags) flags[id].h = 0; /* measure the banners again */ if (!sel) world(true); });
+    var menu = $("menu"), open = function (o) { menu.hidden = !o; $("burger").setAttribute("aria-expanded", String(o)); };
+    $("burger").onclick = function () { open(menu.hidden); };
+    document.addEventListener("pointerdown", function (e) { if (!menu.hidden && !menu.contains(e.target) && !$("burger").contains(e.target)) open(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });
+    $("themes").onclick = function (e) { var b = e.target.closest("button"); if (b) theme(b.dataset.th); };
+    $("mdir").onclick = function () { open(false); this.setAttribute("aria-expanded", String(document.body.classList.toggle("dir"))); if (!sel) world(); };
+    $("msum").onclick = function () { var was = document.body.classList.contains("world"); open(false); choose(null); document.body.classList.toggle("world", !was); world(); };
+    $("mwhat").onclick = function () { open(false); $("about").showModal(); };
+    $("slow").checked = S.slow; $("slow").onchange = function () { S.slow = this.checked; try { localStorage.setItem("supaverse.slow", S.slow ? "1" : "0"); } catch (e) {} };
+    // on a wide screen the replay slides in beside the map; on a narrow one the link just opens it
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest("a[data-replay]"); if (!a || !wide.matches || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault(); open(false); openReplay(a.getAttribute("href"));
+    });
+    // the reader may have moved to another incident since it opened
+    ["pointerdown", "focus", "click"].forEach(function (n) { $("rfull").addEventListener(n, function () { var r = $("rframe").contentWindow.replay; if (r) this.href = r.here(); }); });
+    $("rclose").onclick = closeReplay; wide.addEventListener("change", function () { if (!wide.matches) closeReplay(); });
   }
 
-  fetch("data/city.json").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (d) {
-    D = d; prepare(); D.sum = {}; D.companies.forEach(function (c) { if (c.customers.length) { D.sum[c.id] = new Array(D.hours).fill(0); c.customers.forEach(function (x) { x.volume.forEach(function (v, i) { D.sum[c.id][i] += v; }); }); } });
+  var saved; try { saved = localStorage.getItem("supaverse.theme"); S.slow = localStorage.getItem("supaverse.slow") !== "0"; } catch (e) {} theme(saved && document.querySelector("[data-th=" + saved + "]") ? saved : "night");
+  fetch("land.json").then(function (r) { return r.json(); }).then(function (l) { LAND = l; return fetch("data/city.json"); }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (d) {
+    D = d; GW = d.globe; C0 = d.lon0; prepare(); globe(); D.sum = {}; D.companies.forEach(function (c) { if (c.customers.length) { D.sum[c.id] = new Array(D.hours).fill(0); c.customers.forEach(function (x) { x.volume.forEach(function (v, i) { D.sum[c.id][i] += v; }); }); } });
     $("towns").innerHTML = T.map(function (t) { return "<button data-town=" + t.i + "><b>" + esc(t.name) + "</b><span></span></button>"; }).join(""); T.forEach(function (t) { t.el = $("towns").children[t.i].lastChild; });
     $("groups").innerHTML = Object.keys(GROUP).map(function (k) { return "<button data-g=" + k + " aria-pressed=false><i class=dot style='--c:" + GROUP[k][1] + "'></i>" + GROUP[k][0] + "</button>"; }).join("");
     $("marks").innerHTML = DAYS.map(function (n, i) { return "<span style='left:" + i / 7 * 100 + "%'>" + n + "</span>"; }).join("") + D.incidents.map(function (i) { var s = i.title + ", " + by[i.at].name + ", " + when(i.start); return "<button data-t=" + i.start + " data-at='" + esc(i.at) + "' style='left:" + i.start / D.hours * 100 + "%' title='" + esc(s) + "' aria-label='" + esc(s) + "'></button>"; }).join("");
-    $("about").innerHTML = "<h2 id=abouth>What is real here, and what is made up?</h2><p>Nothing here is a real company. “The world” is what supaverse generates and tests against; the rest was made up, from the same seed, to draw this map.</p><p><b>From the world:</b> each organisation’s kind and size, its time zone, its volume every hour, its average sale, who it runs on, its fallback, the infrastructure companies’ systems, and the outages.</p><p><b>Made up for the map:</b> town and street names, addresses, generated companies’ lines of business, names, owners and products, and who buys supplies from whom. An outage does not travel along a supply link.</p><p><b>Several worlds, one week.</b> The example worlds start on different Mondays. They are lined up by weekday, and each is carried on to Sunday by the same generator. Trade figures are what was attempted, before outages. “$” stands for the world’s currency, which it does not name.</p><p><b>Movement is for the eye.</b> Traffic follows how busy each company is against its own average; one car is not one sale.</p><button id=bye>Close</button>";
-    size(); wire(); directory(); panel(); playing(S.play); fit(T, true); if (small.matches) fit([T[T.length - 1]], true);
+    $("about").innerHTML = "<h2 id=abouth>What is real here, and what is made up?</h2><p>Nothing here is a real company. “The world” is what supaverse generates and tests against; the rest was made up, from the same seed, to draw this map.</p><p><b>From the world:</b> each organisation’s kind and size, its time zone, its volume every hour, its average sale, who it runs on, its fallback, the infrastructure companies’ systems, and the outages.</p><p><b>Made up for the map:</b> street names, addresses, generated companies’ lines of business, names, owners and products, and who buys supplies from whom. An outage does not travel along a supply link. The cities and the coastlines are real; each city stands for its time zone. Coastlines: Natural Earth, public domain.</p><p><b>Several worlds, one week.</b> The example worlds start on different Mondays. They are lined up by weekday, and each is carried on to Sunday by the same generator. Trade figures are what was attempted, before outages. “$” stands for the world’s currency, which it does not name.</p><p><b>Movement is for the eye.</b> Traffic follows how busy each company is against its own average; one car is not one sale.</p><button id=bye>Close</button>";
+    size(); wire(); directory(); panel(); playing(S.play); world(true);
     for (var i = 0; i < 400; i++) traffic(.1);
     requestAnimationFrame(frame);
-    window.__city = { S: S, cam: cam, D: D, choose: choose, draw: draw, by: by, pos: function (id) { var c = by[id]; return [X(c.wx + c.w / 2, c.wy + c.d / 2), Y(c.wx + c.w / 2, c.wy + c.d / 2, c.top / 2)]; } };
+    window.__city = { T: T, X0: X0, Y0: Y0, moll: moll, rel: rel, look: look, world: world, X: X, Y: Y, S: S, cam: cam, D: D, choose: choose, draw: draw, by: by, pos: function (id) { var c = by[id]; return [X(c.wx + c.w / 2, c.wy + c.d / 2), Y(c.wx + c.w / 2, c.wy + c.d / 2, c.top / 2)]; } };
   }).catch(function (e) { $("card").className = ""; $("card").innerHTML = "<h2>The map did not load</h2><p class=sub>" + esc(e.message) + "</p>"; });
 })();

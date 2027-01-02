@@ -1,24 +1,42 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="night">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Supaverse world map</title>
-<meta name="claude:search" content="An explorable city-builder style map of an invented world: four island towns in different time zones, with every shop, office and payment company as a building you can open for its address, products, suppliers and trade. Cars, deliveries and payments move through a simulated week with day and night. Also known as an isometric city map, company directory or world simulator. Links to an incident replay.">
+<title>Supaverse: world map</title>
+<meta name="claude:search" content="An explorable city-builder style map of an invented world: four real cities on a globe, with every shop, office and payment company as a building you can open for its address, products, suppliers and trade. Cars, deliveries and payments move through a simulated week with day and night. Also known as an isometric city map, company directory or world simulator. Links to an incident replay.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=Archivo:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Bricolage+Grotesque:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:wght@400;500;600;700&family=Rajdhani:wght@600;700&family=Share+Tech+Mono&family=Zilla+Slab:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="city.css">
 </head>
 <body>
 <canvas id="map" tabindex="0" aria-label="Map of the world. Drag to move, scroll or pinch to zoom, choose a building to read about it. The same companies are in the directory."></canvas>
+<div id="banners"></div>
 
 <header id="top">
+  <button id="burger" aria-label="Menu" aria-expanded="false" aria-controls="menu"><i></i><i></i><i></i></button>
   <h1>Supaverse</h1>
-  <nav id="towns" aria-label="Towns"></nav>
-  <button id="ovbtn">Overview</button>
-  <button id="dirbtn" aria-expanded="false" aria-controls="dir">Directory</button>
+  <nav id="towns" aria-label="Cities"></nav>
 </header>
+
+<div id="menu" hidden>
+  <a href="incidents.html" data-replay>Incident replay</a>
+  <button id="mdir" aria-expanded="false" aria-controls="dir">Company directory</button>
+  <button id="msum">World summary</button>
+  <button id="mwhat">What is real here?</button>
+  <label class="check"><input type="checkbox" id="slow" checked> Slow down for incidents</label>
+  <h2>Theme</h2>
+  <div id="themes" role="group" aria-label="Theme">
+    <button data-th="night" data-theme="night"><b>Night desk</b><small>Matches the incident replay</small><span><i></i><i></i><i></i></span></button>
+    <button data-th="signal" data-theme="signal"><b>Signal</b><small>Black, white and yellow</small><span><i></i><i></i><i></i></span></button>
+    <button data-th="broad" data-theme="broad"><b>Broadsheet</b><small>Newsprint and oxblood</small><span><i></i><i></i><i></i></span></button>
+    <button data-th="field" data-theme="field"><b>Field station</b><small>Forest green, slab type</small><span><i></i><i></i><i></i></span></button>
+    <button data-th="plum" data-theme="plum"><b>Plum</b><small>Aubergine and coral</small><span><i></i><i></i><i></i></span></button>
+    <button data-th="control" data-theme="control"><b>Control room</b><small>Green on black, monospace</small><span><i></i><i></i><i></i></span></button>
+    <button data-th="classic" data-theme="classic"><b>Classic</b><small>The first version, in blue and white</small><span><i></i><i></i><i></i></span></button>
+  </div>
+</div>
 
 <aside id="dir" aria-label="Directory">
   <input id="q" type="search" placeholder="Find a company, street or product" aria-label="Find a company, street or product" autocomplete="off">
@@ -43,7 +61,14 @@
     <button data-l="cars" aria-pressed="true">Traffic</button><button data-l="pay" aria-pressed="true">Payments and requests</button><button data-l="goods" aria-pressed="true">Deliveries</button>
   </div>
 </footer>
+<div id="held"><span>Map paused. The replay is on its own.</span><button id="rejoin">Sync with replay</button></div>
 <dialog id="about" aria-labelledby="abouth"></dialog>
+<aside id="replay" aria-label="Incident replay" inert>
+  <header><b>Incident replay</b>
+    <div id="sync" role="group" aria-label="The world map, while the replay runs"><button data-sync="1" aria-pressed="true" title="One clock: pausing or moving either one does both">Synced with map</button><button data-sync="0" aria-pressed="false" title="The map stands still and the replay goes at its own pace">Map paused</button></div>
+    <a id="rfull" href="incidents.html">Open full page</a><button id="rclose">Close</button></header>
+  <iframe id="rframe" title="Incident replay"></iframe>
+</aside>
 <script src="city.js"></script>
 </body>
 </html>

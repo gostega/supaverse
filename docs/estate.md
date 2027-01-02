@@ -33,7 +33,7 @@ party is an error. Every system of the observer must declare `rule` and
   "estate_version": 1,
   "world": "vet-clinic",
   "seed": 20261130,
-  "supaverse_version": "0.5.0",
+  "supaverse_version": "0.5.1",
   "horizon": {"start": "2026-11-02T00:00:00Z", "hours": 168},
   "nodes": [
     {"id": "dns", "name": "Internal DNS and DHCP", "config_id": "FMV-SRV-01",

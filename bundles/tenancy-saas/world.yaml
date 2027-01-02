@@ -1,4 +1,4 @@
-supaverse_version: 0.5.0
+supaverse_version: 0.5.1
 seed: 20261127
 observer: platform
 depth: 1
@@ -130,7 +130,7 @@ spec:
   parties:
     - id: platform
       kind: saas
-      name: Toy Workspace
+      name: DataDoggy
       utc_offset_hours: 0
       systems:
         - id: api-gateway
