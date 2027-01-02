@@ -70,7 +70,7 @@ personas:
 parties:
   - id: platform
     kind: saas
-    name: Toy Workspace
+    name: DataDoggy
     systems:
       - { id: api-gateway,   name: API gateway,          category: api,            owner: edge-team }
       - { id: auth,          name: Session service,      category: api,            owner: identity-team }

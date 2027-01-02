@@ -8,5 +8,5 @@
   {"id":"secret-store","name":"Secret store","category":"infrastructure","owner":"platform-team","source":"adapter_query"},
   {"id":"cron","name":"Scheduler","category":"infrastructure","owner":"platform-team","source":"adapter_query"},
   {"id":"export-worker","name":"Bulk export worker","category":"worker","owner":"data-team","source":"adapter_query"},
-  {"id":"idp.sso","name":"Identity provider: Single sign-on","category":"third_party","is_external_boundary":true,"source":"manual","notes":"Beyond Toy Workspace's boundary. No outgoing edges by construction."}
+  {"id":"idp.sso","name":"Identity provider: Single sign-on","category":"third_party","is_external_boundary":true,"source":"manual","notes":"Beyond DataDoggy's boundary. No outgoing edges by construction."}
 ]

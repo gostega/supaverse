@@ -1,4 +1,4 @@
-# Toy Workspace incident severity framework
+# DataDoggy incident severity framework
 
 How we rank incidents. The tier of an incident is the tier of the most
 critical process it affects. Tier 1 is the most critical.

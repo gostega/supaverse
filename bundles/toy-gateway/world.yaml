@@ -1,4 +1,4 @@
-supaverse_version: 0.5.0
+supaverse_version: 0.5.1
 seed: 20261008
 observer: gateway
 depth: 1
@@ -129,7 +129,7 @@ spec:
   parties:
     - id: gateway
       kind: gateway
-      name: Toy Gateway
+      name: Thin Zebra
       utc_offset_hours: 10
       systems:
         - id: api-edge

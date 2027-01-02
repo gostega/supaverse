@@ -62,7 +62,7 @@ personas:
 parties:
   - id: gateway
     kind: gateway
-    name: Toy Gateway
+    name: Thin Zebra
     utc_offset_hours: 10          # how its people write times in artifacts/; data stays UTC
     systems:
       - { id: api-edge,     name: Payments API edge,   category: api,       owner: edge-team }

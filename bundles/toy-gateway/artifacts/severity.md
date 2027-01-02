@@ -1,4 +1,4 @@
-# Toy Gateway incident severity framework
+# Thin Zebra incident severity framework
 
 How we rank incidents. The tier of an incident is the tier of the most
 critical process it affects. Tier 1 is the most critical.
